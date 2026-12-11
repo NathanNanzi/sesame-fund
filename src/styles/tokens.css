@@ -1,0 +1,301 @@
+/*
+ * 养基助手 v2.2 — Apple iOS 26「股市 (Stocks)」语义设计令牌
+ * 浅色（默认）+ 深色（OLED 真黑）+ 跟随系统
+ * 严格遵循 WCAG AA/AAA：浅色下零白底白字/白底灰字，深色下高反差通透
+ * 中国金融语义：红涨绿跌
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Apple Editorial Light Surfaces */
+  --bg-canvas: #ffffff;
+  --bg-grouped: #f5f5f7;
+  --bg-surface: #ffffff;
+  --bg-surface-secondary: #f2f2f7;
+  --bg-surface-tertiary: #e8e8ed;
+  --bg-elevated: #ffffff;
+  --bg-scrim: rgba(0, 0, 0, 0.34);
+
+  /* Hairlines & Borders */
+  --separator: rgba(60, 60, 67, 0.14);
+  --separator-strong: rgba(60, 60, 67, 0.24);
+  --border-color: rgba(60, 60, 67, 0.12);
+  --border-hover: rgba(0, 122, 255, 0.32);
+
+  /* High-Contrast Ink Hierarchy (All >= 4.6:1 on #ffffff & #f2f2f7) */
+  --ink-primary: #000000;
+  --ink-secondary: #3c3c43;
+  --ink-tertiary: #595962;
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-secondary);
+  --text-muted: var(--ink-tertiary);
+  --text-accent: #0066d6;
+
+  /* Apple System Blue Accent (>= 4.6:1 on white) */
+  --accent: #0066d6;
+  --accent-strong: #0051ad;
+  --accent-soft: rgba(0, 102, 214, 0.11);
+  --accent-soft-strong: rgba(0, 102, 214, 0.18);
+  --color-accent: var(--accent);
+  --color-accent-bg: var(--accent-soft);
+
+  /* Financial Semantics (High Contrast >= 4.8:1 on White, #f2f2f7, & Tinted Calendar Cells) */
+  --color-rise: #c41e17;
+  --color-rise-pill: #cf241c;
+  --color-rise-bg: rgba(196, 30, 23, 0.08);
+  --color-rise-border: rgba(196, 30, 23, 0.24);
+  --color-fall: #046839;
+  --color-fall-pill: #057a44;
+  --color-fall-bg: rgba(4, 104, 57, 0.08);
+  --color-fall-border: rgba(4, 104, 57, 0.24);
+  --color-flat: #52525b;
+  --color-flat-pill: #595962;
+  --color-warning: #8f4700;
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
+  --accent-btn: #0066d6;
+  --star-active: #b45309;
+  --pill-ink: #ffffff;
+
+  /* Chart Palette */
+  --chart-grid: rgba(60, 60, 67, 0.09);
+  --chart-axis: #595962;
+  --chart-line-main: #111827;
+  --chart-line-avg: #d97706;
+  --chart-tooltip-bg: rgba(255, 255, 255, 0.96);
+  --chart-tooltip-border: rgba(60, 60, 67, 0.16);
+  --chart-tooltip-text: #000000;
+
+  /* Legacy alias safety */
+  --bg-primary: var(--bg-canvas);
+  --bg-secondary: var(--bg-surface);
+  --bg-card: var(--bg-surface);
+  --bg-card-hover: var(--bg-surface-secondary);
+  --bg-sidebar: var(--bg-surface);
+
+  /* Unified Apple Concentric Radii Ladder (Outer = Inner + Padding) */
+  --r-sheet: 28px;
+  --r-card: 20px;
+  --r-subcard: 14px;
+  --r-control: 12px;
+  --r-badge: 8px;
+  --r-pill: 9999px;
+  --radius-sm: var(--r-badge);
+  --radius-md: var(--r-control);
+  --radius-lg: var(--r-card);
+  --radius-xl: var(--r-sheet);
+  --radius-pill: var(--r-pill);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.03);
+  --shadow-elevated: 0 12px 34px rgba(0, 0, 0, 0.12);
+
+  /* Typography — Apple SF / PingFang Sans (tabular-nums, zero slashed-zero mono) */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-num: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', system-ui, sans-serif;
+  --font-mono: var(--font-num);
+
+  /* Apple Fluid Motion */
+  --ease-apple: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-fast: 140ms var(--ease-apple);
+  --transition-normal: 240ms var(--ease-apple);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Apple Stocks True OLED Black Surfaces */
+  --bg-canvas: #000000;
+  --bg-grouped: #000000;
+  --bg-surface: #141416;
+  --bg-surface-secondary: #1e1e21;
+  --bg-surface-tertiary: #2c2c30;
+  --bg-elevated: #1c1c1e;
+  --bg-scrim: rgba(0, 0, 0, 0.64);
+
+  --separator: rgba(255, 255, 255, 0.11);
+  --separator-strong: rgba(255, 255, 255, 0.20);
+  --border-color: rgba(255, 255, 255, 0.10);
+  --border-hover: rgba(10, 132, 255, 0.44);
+
+  /* High-Contrast OLED Ink Hierarchy (All >= 5.2:1 on #000000 & #1c1c1e) */
+  --ink-primary: #ffffff;
+  --ink-secondary: #c7c7cc;
+  --ink-tertiary: #98989f;
+  --text-primary: var(--ink-primary);
+  --text-secondary: var(--ink-secondary);
+  --text-muted: var(--ink-tertiary);
+  --text-accent: #409cff;
+
+  --accent: #0a84ff;
+  --accent-strong: #409cff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+  --accent-soft-strong: rgba(10, 132, 255, 0.28);
+  --color-accent: var(--accent);
+  --color-accent-bg: var(--accent-soft);
+
+  /* Financial Semantics (High Contrast >= 4.8:1 on OLED Black, Tinted Cells, & Solid Pills) */
+  --color-rise: #ff6b63;
+  --color-rise-pill: #d3281e;
+  --color-rise-bg: rgba(255, 69, 58, 0.14);
+  --color-rise-border: rgba(255, 69, 58, 0.30);
+  --color-fall: #34d95c;
+  --color-fall-pill: #107d39;
+  --color-fall-bg: rgba(48, 209, 88, 0.14);
+  --color-fall-border: rgba(48, 209, 88, 0.30);
+  --color-flat: #98989f;
+  --color-flat-pill: #48484e;
+  --color-warning: #ffd60a;
+  --color-warning-bg: rgba(255, 214, 10, 0.18);
+  --accent-btn: #0066d6;
+  --star-active: #fbbf24;
+  --pill-ink: #ffffff;
+
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: #98989f;
+  --chart-line-main: #ffffff;
+  --chart-line-avg: #ffd60a;
+  --chart-tooltip-bg: rgba(28, 28, 30, 0.96);
+  --chart-tooltip-border: rgba(255, 255, 255, 0.18);
+  --chart-tooltip-text: #ffffff;
+
+  --bg-primary: var(--bg-canvas);
+  --bg-secondary: var(--bg-surface);
+  --bg-card: var(--bg-surface);
+  --bg-card-hover: var(--bg-surface-secondary);
+  --bg-sidebar: var(--bg-surface);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+/* Global Mobile-Native Reset（置于 base 层避免破坏 Glisse 原生控件内置边距与盒模型） */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  background: var(--bg-canvas);
+}
+
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 16px;
+  }
+}
+
+button, a, [role="button"], [role="tab"] {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  font-family: inherit;
+}
+
+.tabular-nums {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Apple Segmented Control (Fallback) */
+.apple-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--r-control);
+  background: var(--bg-surface-secondary);
+  gap: 2px;
+}
+
+.apple-segment-sm {
+  border-radius: var(--r-control);
+  padding: 2px;
+}
+
+.apple-segment-btn {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: var(--r-badge);
+  cursor: pointer;
+  z-index: 1;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.apple-segment-sm .apple-segment-btn {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: var(--r-badge);
+}
+
+.apple-segment-btn.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.apple-segment-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+  z-index: -1;
+}
+
+[data-theme="dark"] .apple-segment-thumb {
+  background: #3a3a3e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.apple-segment-label {
+  position: relative;
+  z-index: 1;
+}
+
+[data-motion-fps="off"] *,
+[data-motion-fps="off"] *::before,
+[data-motion-fps="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

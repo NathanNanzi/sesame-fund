@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">芝麻养基</string>
+    <string name="title_activity_main">芝麻养基</string>
+    <string name="package_name">com.shuonan.yangji</string>
+    <string name="custom_url_scheme">com.shuonan.yangji</string>
+</resources>

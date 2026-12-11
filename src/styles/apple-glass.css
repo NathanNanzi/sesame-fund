@@ -1,0 +1,275 @@
+/*
+ * Apple iOS 26 Liquid Glass Material System (Glasswork MIT — Truly Crystal Clear Edition)
+ * 放开真正的清透液态玻璃档位：
+ *   - --glass-user-k = 0.15 -> 晶莹剔透水晶玻璃（底色 ~20% + 强饱和折射高光边）
+ *   - --glass-user-k = 0.65 (默认) -> 标准苹果液态玻璃（底色 ~46%，清晰透出下方色彩与动效）
+ *   - --glass-user-k = 1.25 -> 柔雾高对比玻璃（底色 ~80%）
+ *   - Settings / Modal 抽屉 (.glass-sheet) 同样透出后方画面光影，不再是实心灰黑板！
+ */
+
+@property --m-tint { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --m-k { syntax: '<number>'; inherits: true; initial-value: 0.65; }
+@property --m-thin { syntax: '<number>'; inherits: true; initial-value: 0.34; }
+@property --m-dense { syntax: '<number>'; inherits: true; initial-value: 0.72; }
+@property --m-blur { syntax: '<number>'; inherits: true; initial-value: 16; }
+@property --m-sat { syntax: '<number>'; inherits: true; initial-value: 2.05; }
+@property --m-bri { syntax: '<number>'; inherits: true; initial-value: 1.06; }
+@property --m-con { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-catch { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-bevel { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --m-shadow { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --density { syntax: '<number>'; inherits: true; initial-value: 0.42; }
+@property --keep { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --floor { syntax: '<number>'; inherits: true; initial-value: 0.16; }
+
+:root {
+  --u: 1px;
+  --glass-user-k: 0.65;
+}
+
+.glass {
+  --m-tint: #ffffff;
+  --m-k: var(--glass-user-k, 0.65);
+  --m-thin: 0.34;
+  --m-dense: 0.72;
+  --m-blur: 14;
+  --m-sat: 2.05;
+  --m-bri: 1.06;
+  --m-con: 1;
+  --m-catch: 1.1;
+  --m-bevel: 1.05;
+  --m-shadow: 1;
+  --density: 0.42;
+  --keep: 1;
+  --floor: 0.16;
+
+  --veil-k: min(1, max(0.35, var(--m-k)));
+  --tint-a: min(0.88, max(var(--floor), calc((var(--m-thin) + (var(--m-dense) - var(--m-thin)) * var(--density)) * var(--m-k))));
+  --filter:
+    blur(calc(var(--m-blur) * var(--u, 1px)))
+    saturate(var(--m-sat))
+    contrast(calc(1 + (var(--m-con) - 1) * var(--veil-k)))
+    brightness(calc(1 + (var(--m-bri) - 1) * var(--veil-k)))
+    saturate(var(--keep));
+
+  color: var(--ink-primary);
+  background: color-mix(in srgb, var(--m-tint) calc(var(--tint-a) * 100%), transparent);
+  -webkit-backdrop-filter: var(--filter);
+  backdrop-filter: var(--filter) var(--glass-lens,);
+  isolation: isolate;
+  will-change: var(--redraw, auto);
+  box-shadow:
+    inset calc(1.5 * var(--u)) calc(1.5 * var(--u)) var(--u) calc(-1 * var(--u)) rgb(255 255 255 / calc(1 * var(--m-catch))),
+    inset calc(-1.5 * var(--u)) calc(-1.5 * var(--u)) var(--u) calc(-1 * var(--u)) rgb(255 255 255 / calc(0.70 * var(--m-catch))),
+    inset 0 0 0 calc(0.8 * var(--u)) rgb(255 255 255 / calc(0.62 * var(--m-catch))),
+    0 0 0 calc(0.5 * var(--u)) rgb(0 0 0 / calc(0.08 * var(--m-shadow))),
+    0 calc(8 * var(--u)) calc(28 * var(--u)) rgb(0 0 0 / calc(0.11 * var(--m-shadow))),
+    inset 0 calc(6 * var(--u)) calc(10 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.58 * var(--veil-k) * var(--m-bevel))),
+    inset calc(4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.28 * var(--veil-k) * var(--m-bevel))),
+    inset calc(-4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.18 * var(--veil-k) * var(--m-bevel))),
+    inset 0 calc(-6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(0 0 0 / calc(0.05 * var(--veil-k) * var(--m-bevel)));
+
+  transition:
+    --m-tint 280ms ease,
+    --m-k 240ms ease,
+    --floor 240ms ease,
+    box-shadow 280ms ease,
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.glass[data-pill] {
+  corner-shape: round;
+}
+
+.glass[data-kind="dark"] {
+  --m-tint: #1d1d24;
+  --m-thin: 0.36;
+  --m-dense: 0.72;
+  --m-blur: 16;
+  --m-sat: 1.95;
+  --m-bri: 0.94;
+  --floor: 0.20;
+
+  box-shadow:
+    inset calc(1.2 * var(--u)) calc(1.2 * var(--u)) calc(0.8 * var(--u)) calc(-0.5 * var(--u)) rgb(255 255 255 / calc(0.46 * var(--m-catch))),
+    inset calc(-1.2 * var(--u)) calc(-1.2 * var(--u)) calc(0.8 * var(--u)) calc(-0.5 * var(--u)) rgb(255 255 255 / calc(0.22 * var(--m-catch))),
+    inset 0 0 0 calc(0.8 * var(--u)) rgb(255 255 255 / calc(0.18 * var(--m-catch))),
+    0 0 0 calc(0.5 * var(--u)) rgb(0 0 0 / calc(0.50 * var(--m-shadow))),
+    0 calc(10 * var(--u)) calc(32 * var(--u)) rgb(0 0 0 / calc(0.48 * var(--m-shadow))),
+    inset 0 calc(6 * var(--u)) calc(10 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.20 * var(--veil-k) * var(--m-bevel))),
+    inset calc(4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.10 * var(--veil-k) * var(--m-bevel))),
+    inset calc(-4 * var(--u)) 0 calc(8 * var(--u)) calc(-6 * var(--u)) rgb(255 255 255 / calc(0.06 * var(--veil-k) * var(--m-bevel))),
+    inset 0 calc(-6 * var(--u)) calc(8 * var(--u)) calc(-6 * var(--u)) rgb(0 0 0 / calc(0.12 * var(--veil-k) * var(--m-bevel)));
+}
+
+/* 设置/抽屉液态玻璃：明显可见后方柔和色彩与折射高光边缘，同时文字清晰可读 */
+.glass-sheet {
+  --m-thin: 0.44;
+  --m-dense: 0.68;
+  --m-blur: 22;
+  --m-sat: 2.25;
+  --floor: 0.34;
+}
+
+.glass-sheet[data-kind="dark"] {
+  --m-tint: #1b1b24;
+  --m-thin: 0.42;
+  --m-dense: 0.66;
+  --m-blur: 24;
+  --m-sat: 2.15;
+  --floor: 0.36;
+}
+
+/* 底栏可滑动液态玻璃透镜滑块（iOS 26 Dragging Droplet） */
+.dock-glass-droplet {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  background: color-mix(in srgb, #ffffff 34%, transparent);
+  backdrop-filter: blur(8px) saturate(210%) brightness(1.08);
+  -webkit-backdrop-filter: blur(8px) saturate(210%) brightness(1.08);
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.55),
+    inset 0 0 0 0.8px rgba(255, 255, 255, 0.65),
+    0 3px 12px rgba(0, 102, 214, 0.14),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .dock-glass-droplet {
+  background: color-mix(in srgb, #ffffff 18%, transparent);
+  backdrop-filter: blur(10px) saturate(200%) brightness(1.14);
+  -webkit-backdrop-filter: blur(10px) saturate(200%) brightness(1.14);
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.50),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.18),
+    inset 0 0 0 0.8px rgba(255, 255, 255, 0.24),
+    0 4px 16px rgba(0, 0, 0, 0.42);
+}
+
+/* 30Hz / 关闭动画低功耗降级 */
+[data-motion-fps="30"] .glass {
+  --m-blur: 10;
+}
+[data-motion-fps="off"] .glass {
+  transition: none !important;
+}
+
+/* Progressive Blur（多阶渐进模糊，对标 iOS / HyperOS 顶底栏） */
+.progressive-blur {
+  position: fixed;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.progressive-blur-top {
+  top: 0;
+  height: calc(74px + env(safe-area-inset-top));
+}
+
+.progressive-blur-bottom {
+  bottom: 0;
+  height: calc(92px + env(safe-area-inset-bottom));
+  z-index: 40;
+}
+
+.pb-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* Top progressive blur bands (strongest at very top, melting smoothly to 0px) */
+.progressive-blur-top .pb-l1 {
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+}
+.progressive-blur-top .pb-l2 {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 86%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 86%);
+}
+.progressive-blur-top .pb-l3 {
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 70%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 70%);
+}
+.progressive-blur-top .pb-l4 {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 52%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 52%);
+}
+.progressive-blur-top .pb-tint {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg-canvas) 76%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 30%, transparent) 62%, transparent 100%);
+}
+
+/* Bottom progressive blur bands (strongest at very bottom, melting softly upwards) */
+.progressive-blur-bottom .pb-l1 {
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  mask-image: linear-gradient(to top, #000 0%, #000 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 70%, transparent 100%);
+}
+.progressive-blur-bottom .pb-l2 {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to top, #000 0%, #000 50%, transparent 84%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 50%, transparent 84%);
+}
+.progressive-blur-bottom .pb-l3 {
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  mask-image: linear-gradient(to top, #000 0%, #000 30%, transparent 66%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 30%, transparent 66%);
+}
+.progressive-blur-bottom .pb-l4 {
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  mask-image: linear-gradient(to top, #000 0%, #000 14%, transparent 46%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 14%, transparent 46%);
+}
+.progressive-blur-bottom .pb-tint {
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 74%, transparent) 0%, color-mix(in srgb, var(--bg-canvas) 24%, transparent) 58%, transparent 100%);
+}
+
+[data-motion-fps="30"] .progressive-blur .pb-l2,
+[data-motion-fps="30"] .progressive-blur .pb-l3 {
+  display: none;
+}
+
+[data-engine="webkit"] .glass {
+  corner-shape: round;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--bg-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), inset 0 0 0 0.5px var(--separator);
+  }
+  .progressive-blur .pb-l1,
+  .progressive-blur .pb-l2,
+  .progressive-blur .pb-l3,
+  .progressive-blur .pb-l4 {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .glass {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    backdrop-filter: none;
+  }
+}
