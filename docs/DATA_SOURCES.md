@@ -8,9 +8,9 @@
 
 ## 一、当前外部接口全量清单
 
-所有行情与资讯请求在客户端统一收敛于 `src/services/httpClient.js`（原生端 `NATIVE_PROXY_ROUTES`）与 `vite.config.js`（Web 开发模式本地代理 `server.proxy`），共计 **15 路**外部数据路由：
+所有行情与资讯请求在客户端统一收敛于 `src/services/httpClient.js`（原生端 `NATIVE_PROXY_ROUTES`）与 `vite.config.js`（Web 开发模式本地代理 `server.proxy`），共计 **16 路**外部数据路由：
 
-### 1. 东方财富 / 天天基金系（11 路）
+### 1. 东方财富 / 天天基金系（12 路）
 
 | 代理前缀 | 上游域名 | 业务用途 | 性质 |
 | :--- | :--- | :--- | :--- |
@@ -24,7 +24,8 @@
 | `/api/fundmob` | `https://fundmobapi.eastmoney.com` | 移动端基金详情与分时数据 | 公开网页端非授权接口 |
 | `/api/emnotice` | `https://np-anotice-stock.eastmoney.com` | 基金/个股法定公告列表 | 公开网页端非授权接口 |
 | `/api/emfast` | `https://np-weblist.eastmoney.com` | 市场快讯流 | 公开网页端非授权接口 |
-| `/api/guba` | `https://guba.eastmoney.com` | 基金吧/指数吧公开社区讨论（默认关闭，仅用户手动开启看盘弹幕后按需只读拉取） | 公开网页端非授权接口 |
+| `/api/guba` | `https://guba.eastmoney.com` | 基金吧/指数吧/板块吧公开社区讨论（默认关闭，仅用户手动开启看盘弹幕后按需只读拉取） | 公开网页端非授权接口 |
+| `/api/emsearch` | `https://searchapi.eastmoney.com` | 行业/概念板块编码联想映射（仅在开启板块弹幕且未命中本地快查表时按需查询） | 公开网页端非授权接口 |
 
 ### 2. 腾讯财经系（3 路）
 

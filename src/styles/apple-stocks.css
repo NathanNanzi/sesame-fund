@@ -3663,7 +3663,6 @@ input[type="date"].settings-input {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: min(82%, 270px);
   padding: 3.5px 10px 3.5px 8px;
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
@@ -3673,8 +3672,6 @@ input[type="date"].settings-input {
   font-weight: 500;
   line-height: 1.35;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -3715,6 +3712,10 @@ input[type="date"].settings-input {
   position: absolute;
   top: calc(10px + var(--dm-lane, 0) * 32px);
   left: 0;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
   will-change: transform;
   animation: danmaku-glide var(--dm-duration, 9s) linear forwards;
 }
@@ -3735,6 +3736,12 @@ input[type="date"].settings-input {
   right: 10px;
   display: flex;
   justify-content: flex-start;
+}
+
+.danmaku-reduced-bar .danmaku-pill {
+  white-space: normal;
+  max-width: 100%;
+  border-radius: 12px;
 }
 
 .danmaku-empty-pill {

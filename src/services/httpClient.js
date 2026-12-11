@@ -85,6 +85,11 @@ export const NATIVE_PROXY_ROUTES = [
     target: 'https://guba.eastmoney.com',
     headers: { Referer: 'https://guba.eastmoney.com/', 'User-Agent': MOBILE_UA },
   },
+  {
+    prefix: '/api/emsearch',
+    target: 'https://searchapi.eastmoney.com',
+    headers: { Referer: 'https://quote.eastmoney.com/', 'User-Agent': MOBILE_UA },
+  },
 ];
 
 export function resolveNativeRequest(url, extraHeaders = {}) {

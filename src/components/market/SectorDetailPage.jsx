@@ -3,12 +3,13 @@
  * 使用实测验证的腾讯 newkline/newkline 接口，彻底解决板块历史走势只有 1 天的问题
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ChevronLeft, Star, ArrowUpDown } from 'lucide-react';
 import GlassSurface from '../ui/GlassSurface';
 import SegmentedControl from '../ui/SegmentedControl';
 import LiteChart from '../ui/LiteChart';
 import ProgressiveBlur from '../ui/ProgressiveBlur';
+import CommunityDanmakuOverlay, { DanmakuToggleButton } from '../chart/CommunityDanmakuOverlay';
 import useSettingsStore from '../../store/useSettingsStore';
 import useFundStore from '../../store/useFundStore';
 import {
@@ -31,12 +32,16 @@ const SECTOR_CHART_TABS = [
 export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotify }) {
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
+  const danmakuEnabled = useSettingsStore((s) => s.danmakuEnabled);
+  const setDanmakuEnabled = useSettingsStore((s) => s.setDanmakuEnabled);
   const isDark = effectiveTheme === 'dark';
 
   const watchFunds = useFundStore((s) => s.funds);
   const addFund = useFundStore((s) => s.addFund);
 
   const [chartTab, setChartTab] = useState('1d');
+  const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
+  const handleDanmakuStatus = useCallback((st) => setDanmakuStatus(st), []);
   const [intraday, setIntraday] = useState({ preClose: null, points: [] });
   const [klines, setKlines] = useState([]);
   const [loadingChart, setLoadingChart] = useState(true);
@@ -392,7 +397,31 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
             onChange={setChartTab}
             options={SECTOR_CHART_TABS}
           />
+          <div className="index-chart-meta-row">
+            <span className="chart-tradedate-note tabular-nums">
+              {chartTab === '1d' && intraday.tradeDate
+                ? `最近交易日分时：${intraday.tradeDate}`
+                : `${sector?.name || '板块'}实时走势`}
+            </span>
+            <DanmakuToggleButton
+              enabled={danmakuEnabled}
+              loading={danmakuStatus.loading}
+              count={danmakuStatus.count}
+              onToggle={setDanmakuEnabled}
+            />
+          </div>
           <div className="index-chart-canvas">
+            <CommunityDanmakuOverlay
+              enabled={danmakuEnabled}
+              kind="sector"
+              code={sector?.code || ''}
+              name={sector?.name || ''}
+              fallbackFundCode={sectorFunds[0]?.code || ''}
+              fallbackFundName={sectorFunds[0]?.name || ''}
+              fallbackStockCode={stocks[0]?.code || sector?.leadStock?.code || ''}
+              fallbackStockName={stocks[0]?.name || sector?.leadStock?.name || ''}
+              onStatusChange={handleDanmakuStatus}
+            />
             {loadingChart && !chartOption ? (
               <div className="skeleton-line" style={{ height: 248 }} />
             ) : chartOption ? (

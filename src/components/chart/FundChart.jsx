@@ -47,7 +47,6 @@ export default function FundChart({
 }) {
   const [chartMode, setChartMode] = useState('nav'); // 'nav' | 'compare'
   const [period, setPeriod] = useState('intraday');
-  const [danmakuEnabled, setDanmakuEnabled] = useState(false); // 默认关闭，右上角一键开启
   const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
   const [fallbackHistory, setFallbackHistory] = useState([]);
   const [intradayData, setIntradayData] = useState(null);
@@ -57,6 +56,8 @@ export default function FundChart({
   const transactions = useTradeStore((s) => s.transactions);
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
+  const danmakuEnabled = useSettingsStore((s) => s.danmakuEnabled);
+  const setDanmakuEnabled = useSettingsStore((s) => s.setDanmakuEnabled);
   const isDark = effectiveTheme === 'dark';
 
   const chartAnim = useMemo(

@@ -32,6 +32,8 @@ const CHART_TABS = [
 export default function IndexDetailPage({ index: initialIndex, onBack }) {
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
+  const danmakuEnabled = useSettingsStore((s) => s.danmakuEnabled);
+  const setDanmakuEnabled = useSettingsStore((s) => s.setDanmakuEnabled);
   const isDark = effectiveTheme === 'dark';
 
   const [currentIdx, setCurrentIdx] = useState(initialIndex || CORE_INDICES[0]);
@@ -45,7 +47,6 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
   const [loadingStocks, setLoadingStocks] = useState(false);
   const [stockSort, setStockSort] = useState({ key: 'changePercent', dir: 'desc' });
   const [scrubIndex, setScrubIndex] = useState(null);
-  const [danmakuEnabled, setDanmakuEnabled] = useState(false); // 默认关闭，图表右上角一键开启
   const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
   const handleDanmakuStatus = useCallback((st) => setDanmakuStatus(st), []);
 
@@ -114,14 +115,6 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
   const displayPrice = quote?.price ?? currentIdx?.value;
   const displayChange = quote?.change ?? currentIdx?.change;
   const displayPct = quote?.changePercent ?? currentIdx?.changePercent;
-  const mainTone =
-    typeof displayPct !== 'number'
-      ? 'flat'
-      : displayPct > 0
-        ? 'rise'
-        : displayPct < 0
-          ? 'fall'
-          : 'flat';
 
   const riseColor = isDark ? '#ff564e' : '#d7261e';
   const fallColor = isDark ? '#30d158' : '#057a44';

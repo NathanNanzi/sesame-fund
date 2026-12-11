@@ -131,6 +131,8 @@ export function getDefaultSettings() {
     hapticsSwipe: true,
     hapticsActions: true,
     privacyModeDefault: false,
+    /** 全局看盘弹幕开关（默认关闭；用户手动开启后跨基金/大盘/板块持久化保持，直到手动关闭） */
+    danmakuEnabled: false,
     selectedIndexIds: DEFAULT_INDEX_IDS,
     providerId: pid,
     protocol: getProviderById(pid).protocol,
@@ -262,6 +264,7 @@ function normalizeSettings(raw = {}) {
     hapticsActions:
       typeof raw.hapticsActions === 'boolean' ? raw.hapticsActions : defaults.hapticsActions,
     privacyModeDefault: Boolean(raw.privacyModeDefault),
+    danmakuEnabled: Boolean(raw.danmakuEnabled),
     selectedIndexIds:
       rawIndices && rawIndices.length > 0 ? rawIndices : defaults.selectedIndexIds,
     providerId: inferredProvider,
@@ -323,6 +326,7 @@ function saveSettings(state) {
         hapticsSwipe: state.hapticsSwipe !== false,
         hapticsActions: state.hapticsActions !== false,
         privacyModeDefault: Boolean(state.privacyModeDefault),
+        danmakuEnabled: Boolean(state.danmakuEnabled),
         selectedIndexIds: state.selectedIndexIds,
         providerId: state.providerId,
         protocol: state.protocol,
@@ -466,6 +470,7 @@ const useSettingsStore = create((set, get) => {
           hapticsSwipe: state.hapticsSwipe,
           hapticsActions: state.hapticsActions,
           privacyModeDefault: state.privacyModeDefault,
+          danmakuEnabled: state.danmakuEnabled,
           selectedIndexIds: state.selectedIndexIds,
           providerId: state.providerId,
           protocol: state.protocol,
@@ -490,6 +495,16 @@ const useSettingsStore = create((set, get) => {
           next.glassRefraction
         );
         return { ...next, effectiveTheme };
+      });
+    },
+
+    setDanmakuEnabled: (enabled) => {
+      const nextVal = Boolean(enabled);
+      set((state) => {
+        if (state.danmakuEnabled === nextVal) return state;
+        const nextState = { ...state, danmakuEnabled: nextVal };
+        saveSettings(nextState);
+        return { danmakuEnabled: nextVal };
       });
     },
 

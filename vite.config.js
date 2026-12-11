@@ -109,6 +109,13 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/guba/, ''),
         headers: { Referer: 'https://guba.eastmoney.com/' },
       },
+      '/api/emsearch': {
+        target: 'https://searchapi.eastmoney.com',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/api\/emsearch/, ''),
+        headers: { Referer: 'https://quote.eastmoney.com/' },
+      },
       '/api/deepseek': {
         target: 'https://api.deepseek.com',
         changeOrigin: true,

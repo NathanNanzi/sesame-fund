@@ -15,7 +15,7 @@ import { fetchCommunityDanmaku } from '../../services/danmakuService';
 import { hapticSelection } from '../../utils/haptics';
 
 const LANE_COUNT = 3;
-const POLL_INTERVAL_MS = 75 * 1000;
+const POLL_INTERVAL_MS = 90 * 1000;
 const SPAWN_TICK_MS = 1250;
 
 /**
@@ -54,10 +54,14 @@ export function DanmakuToggleButton({
 
 function CommunityDanmakuOverlay({
   enabled = false,
-  kind = 'fund', // 'fund' | 'index'
+  kind = 'fund', // 'fund' | 'index' | 'sector'
   code = '',
   id = '',
   name = '',
+  fallbackFundCode = '',
+  fallbackFundName = '',
+  fallbackStockCode = '',
+  fallbackStockName = '',
   onStatusChange,
 }) {
   const motionFps = useSettingsStore((s) => s.motionFps);
@@ -80,7 +84,7 @@ function CommunityDanmakuOverlay({
     (typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
-  // 切换基金或指数时重置弹幕状态
+  // 切换基金、指数或板块时重置弹幕状态
   useEffect(() => {
     setItems([]);
     setActiveBullets([]);
@@ -88,7 +92,7 @@ function CommunityDanmakuOverlay({
     setReducedIdx(0);
     cursorRef.current = 0;
     laneBusyUntilRef.current = [0, 0, 0];
-  }, [kind, code, id]);
+  }, [kind, code, id, name]);
 
   // 仅在用户主动开启弹幕时才发请求与温和轮询，关闭状态 0 网络请求
   useEffect(() => {
@@ -106,9 +110,18 @@ function CommunityDanmakuOverlay({
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setLoading(true);
       onStatusChange?.({ loading: true, count: itemsRef.current.length });
-      const res = await fetchCommunityDanmaku({ kind, code, id, name, force, maxItems: 36 }).catch(
-        () => ({ ok: false, items: [], sourceName: '' })
-      );
+      const res = await fetchCommunityDanmaku({
+        kind,
+        code,
+        id,
+        name,
+        fallbackFundCode,
+        fallbackFundName,
+        fallbackStockCode,
+        fallbackStockName,
+        force,
+        maxItems: 36,
+      }).catch(() => ({ ok: false, items: [], sourceName: '' }));
       if (cancelled) return;
       const list = Array.isArray(res?.items) ? res.items : [];
       setItems(list);
@@ -125,7 +138,7 @@ function CommunityDanmakuOverlay({
       cancelled = true;
       window.clearInterval(pollTimer);
     };
-  }, [enabled, kind, code, id, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, kind, code, id, name, fallbackFundCode, fallbackStockCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 减弱动态模式：每 3.6 秒柔和轮换 1 条静态短评胶囊
   useEffect(() => {
@@ -169,12 +182,14 @@ function CommunityDanmakuOverlay({
       cursorRef.current += 1;
 
       const textLen = item.text.length;
-      // 根据字长动态分配平滑匀速时长（7.6s ~ 10.8s），避免长弹幕飞太快追尾短弹幕
-      const durationSec = Number(Math.min(11.2, Math.max(7.6, 6.8 + textLen * 0.14)).toFixed(2));
-      const estBulletPx = Math.min(260, 28 + textLen * 11.5);
-      const speedPxPerSec = (stageWidth + estBulletPx) / durationSec;
-      const clearTimeMs = ((estBulletPx + 42) / Math.max(40, speedPxPerSec)) * 1000;
-      laneBusyUntilRef.current[lane] = now + Math.max(2100, clearTimeMs);
+      // 完整不截断弹幕：按真实字数估算全宽度并以恒定舒适线速度（~58px/s）匀速滑过，杜绝长弹幕飞车或同轨追尾
+      const estBulletPx = 30 + textLen * 12.2;
+      const totalTravelPx = stageWidth + estBulletPx + 36;
+      const speedPxPerSec = 58;
+      const durationSec = Number(Math.min(18.5, Math.max(7.4, totalTravelPx / speedPxPerSec)).toFixed(2));
+      const actualSpeed = totalTravelPx / durationSec;
+      const clearTimeMs = ((estBulletPx + 52) / Math.max(36, actualSpeed)) * 1000;
+      laneBusyUntilRef.current[lane] = now + Math.max(2200, clearTimeMs);
 
       const uid = `b-${++seqRef.current}`;
       setActiveBullets((prev) => {
