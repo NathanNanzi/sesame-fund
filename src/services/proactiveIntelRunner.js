@@ -18,6 +18,7 @@ import useProactiveStore, {
   deriveProactivityPolicyFromLimit,
   getProactivityTierById,
   getTodayProactiveStats,
+  withProactivePatrolLock,
 } from '../store/useProactiveStore';
 import useChatStore from '../store/useChatStore';
 import { fetchFundHoldings } from './fundProfileService';
@@ -44,6 +45,34 @@ import { notifyProactiveSignal } from '../utils/notificationHelper';
 const AUTO_SCAN_COOLDOWN_MS = 10 * 60 * 1000; // 自动巡检 10 分钟节流，防浪费电量与流量
 let inFlightPromise = null;
 let decisionInFlight = null;
+let companionInFlight = null;
+let watchInFlight = null;
+
+export { withProactivePatrolLock };
+
+/**
+ * 全局串行主动巡检调度入口：
+ * 合并 60s 定时器、回前台唤醒与手动刷新触发的巡检请求，确保同一时刻只有一条巡检链路在执行，
+ * 从调度层+原子配额层双保险杜绝并发竞态穿透每日上限。
+ */
+export async function runProactivePatrolCycle({
+  isAdvisorVisible = false,
+  includeWatchAndIntel = true,
+} = {}) {
+  return withProactivePatrolLock(async () => {
+    const decision = await runPortfolioDecisionPatrol({ isAdvisorVisible }).catch(() => null);
+    let watch = null;
+    if (includeWatchAndIntel) {
+      watch = await runIntradayWatchPatrol({ isAdvisorVisible }).catch(() => null);
+    }
+    const companion = await runProactiveCompanionCheckIn({ isAdvisorVisible }).catch(() => null);
+    let intel = null;
+    if (includeWatchAndIntel) {
+      intel = await runPrimaryIntelPatrol({ force: false, isAdvisorVisible }).catch(() => null);
+    }
+    return { ok: true, decision, watch, companion, intel };
+  });
+}
 
 /**
  * 账本决策型主动巡检（优先级高于新闻快讯，优先使用用户每日主动配额）：
@@ -110,20 +139,8 @@ export async function runPortfolioDecisionPatrol({ isAdvisorVisible = false } = 
 
       // 单次自动巡检最多投递 1 条最高优账本决策，严防连环刷屏
       const top = alerts[0];
-      const latestProactive = useProactiveStore.getState();
-      if (!latestProactive.canDeliverProactiveChat({ channel: 'decision', nowMs })) {
-        return { ok: true, delivered: 0, skipped: 'quota_or_quiet' };
-      }
-
-      const msgId = useChatStore.getState().appendProactiveMessage({
-        content: top.content,
-        model: `芝麻账本决策 · ${top.tag}`,
-      });
-      if (!msgId) {
-        return { ok: true, delivered: 0 };
-      }
-
-      const clock = getChinaClock(nowMs);
+      const deliverNowMs = Date.now();
+      const clock = getChinaClock(deliverNowMs);
       const extraSlotKeys = [];
       if (top.slotKey.startsWith('decision:preclose_brief:')) {
         extraSlotKeys.push(`slot:decision_window:${clock.dateStr}`);
@@ -131,11 +148,31 @@ export async function runPortfolioDecisionPatrol({ isAdvisorVisible = false } = 
         extraSlotKeys.push(`slot:evening_recap:${clock.dateStr}`);
       }
 
-      useProactiveStore.getState().markProactiveChatDelivered(top.slotKey, nowMs, {
+      // 原子校验并预占 1 个名额（防异步竞态突破上限）
+      const quota = useProactiveStore.getState().tryConsumeProactiveQuota({
         channel: 'decision',
+        slotKey: top.slotKey,
+        nowMs: deliverNowMs,
         decisionCooldownKey: top.decisionCooldownKey || '',
         extraSlotKeys,
       });
+      if (!quota.allowed) {
+        return { ok: true, delivered: 0, skipped: quota.reason || 'quota_or_quiet' };
+      }
+
+      const msgId = useChatStore.getState().appendProactiveMessage(
+        {
+          dedupKey: top.slotKey,
+          content: top.content,
+          model: `芝麻账本决策 · ${top.tag}`,
+        },
+        { quotaAlreadyConsumed: true }
+      );
+      if (!msgId) {
+        useProactiveStore.getState().rollbackConsumedQuota(quota.rollbackToken);
+        return { ok: true, delivered: 0, skipped: 'duplicate_msg' };
+      }
+
       if (!isAdvisorVisible) {
         useProactiveStore.getState().addUnreadProactive(msgId);
       }
@@ -147,7 +184,8 @@ export async function runPortfolioDecisionPatrol({ isAdvisorVisible = false } = 
           isP0Macro: false,
           isOffHours,
           allowOffHours: Boolean(top.allowOffHours),
-          nowMs,
+          forDeliveredChat: true,
+          nowMs: deliverNowMs,
         })
       ) {
         const pushed = await notifyProactiveSignal({
@@ -159,7 +197,7 @@ export async function runPortfolioDecisionPatrol({ isAdvisorVisible = false } = 
           primaryAction: { type: 'open_advisor_inbox' },
         });
         if (pushed) {
-          useProactiveStore.getState().markNotified(top.slotKey, nowMs);
+          useProactiveStore.getState().markNotified(top.slotKey, deliverNowMs);
         }
       }
 
@@ -300,54 +338,78 @@ export async function runPrimaryIntelPatrol({ force = false, isAdvisorVisible = 
           useProactiveStore.getState().markAiBriefSpent();
         }
 
-        const msgId = useChatStore.getState().appendProactiveMessage({
-          content: brief.text,
-          model: brief.usedLlm ? `芝麻主动简报 · ${brief.personaName} (AI解读)` : `芝麻主动简报 · ${brief.personaName}`,
-          proactiveIntel: {
-            id: item.id,
-            sourceLabel: item.sourceLabel,
-            primaryLevel: item.primaryLevel,
-            isCriticalStatutory: Boolean(item.isCriticalStatutory),
-            publishedAt: item.publishedAt,
-            title: item.title,
-            rawSnippet: item.rawSnippet,
-            sourceUrl: item.sourceUrl || '',
-            pdfUrl: item.pdfUrl || '',
-            noticeCategory: item.noticeCategory,
-            impactScore: item.impactScore,
-            matchedFunds: item.matchedFunds,
-            matchedStocks: item.matchedStocks,
-            pricedIn: item.pricedIn,
-            actionHint: item.actionHint,
-            personaId: brief.personaId,
-            personaName: brief.personaName,
-            usedLlm: brief.usedLlm,
+        // 在异步 LLM 润色完成之后、写入之前执行原子占坑，彻底堵死并发竞态突破每日上限
+        const deliverNowMs = Date.now();
+        const slotKey = `intel:${item.id}`;
+        const quota = force
+          ? { allowed: true, reason: 'manual_force', rollbackToken: null }
+          : useProactiveStore.getState().tryConsumeProactiveQuota({
+              channel: 'intel',
+              slotKey,
+              isCriticalStatutory: item.allowOffHoursNotify,
+              isP0Macro: Boolean(item.isP0Macro),
+              nowMs: deliverNowMs,
+              force: false,
+            });
+        if (!quota.allowed) {
+          break;
+        }
+
+        const msgId = useChatStore.getState().appendProactiveMessage(
+          {
+            content: brief.text,
+            model: brief.usedLlm ? `芝麻主动简报 · ${brief.personaName} (AI解读)` : `芝麻主动简报 · ${brief.personaName}`,
+            proactiveIntel: {
+              id: item.id,
+              sourceLabel: item.sourceLabel,
+              primaryLevel: item.primaryLevel,
+              isCriticalStatutory: Boolean(item.isCriticalStatutory),
+              publishedAt: item.publishedAt,
+              title: item.title,
+              rawSnippet: item.rawSnippet,
+              sourceUrl: item.sourceUrl || '',
+              pdfUrl: item.pdfUrl || '',
+              noticeCategory: item.noticeCategory,
+              impactScore: item.impactScore,
+              matchedFunds: item.matchedFunds,
+              matchedStocks: item.matchedStocks,
+              pricedIn: item.pricedIn,
+              actionHint: item.actionHint,
+              personaId: brief.personaId,
+              personaName: brief.personaName,
+              usedLlm: brief.usedLlm,
+            },
           },
-        });
+          { quotaAlreadyConsumed: !force, manualForce: Boolean(force) }
+        );
 
         seenNow.push(item.id);
 
         if (msgId) {
           deliveredIds.push(msgId);
-          useProactiveStore.getState().markProactiveChatDelivered(`intel:${item.id}`, Date.now(), {
-            channel: 'intel',
-            manualForce: Boolean(force),
-          });
+          if (force) {
+            useProactiveStore.getState().markProactiveChatDelivered(slotKey, deliverNowMs, {
+              channel: 'intel',
+              manualForce: true,
+            });
+          }
           // 1A：用户当前不在芝麻页时，点亮底栏「芝麻」呼吸光晕（零红点）
           if (!isAdvisorVisible) {
             useProactiveStore.getState().addUnreadProactive(msgId);
           }
 
           // 严守每日总上限与夜间免打扰：P0 宏观与重磅法定公告仅在白日/非静默且未超上限时推送
-          const canNotify = useProactiveStore.getState().canPushNotification(`intel:${item.id}`, {
+          const canNotify = useProactiveStore.getState().canPushNotification(slotKey, {
             isCriticalStatutory: item.allowOffHoursNotify,
             isP0Macro: Boolean(item.isP0Macro),
             isOffHours,
+            forDeliveredChat: !force,
+            nowMs: deliverNowMs,
           });
           if (canNotify) {
             const topFund = item.matchedFunds[0];
             const pushed = await notifyProactiveSignal({
-              key: `intel:${item.id}`,
+              key: slotKey,
               eyebrow: item.isP0Macro
                 ? `🚨 P0 重大宏观 · ${item.macroCategory || '全球市场'}`
                 : `${item.sourceLabel} · ${item.noticeCategory}`,
@@ -361,9 +423,11 @@ export async function runPrimaryIntelPatrol({ force = false, isAdvisorVisible = 
               primaryAction: { type: 'open_advisor_inbox' },
             });
             if (pushed) {
-              useProactiveStore.getState().markNotified(`intel:${item.id}`);
+              useProactiveStore.getState().markNotified(slotKey, deliverNowMs);
             }
           }
+        } else if (!force) {
+          useProactiveStore.getState().rollbackConsumedQuota(quota.rollbackToken);
         }
       }
 
@@ -400,72 +464,97 @@ export async function runProactiveCompanionCheckIn({ isAdvisorVisible = false } 
   if (!proactive.canDeliverProactiveChat({ channel: 'companion', nowMs })) {
     return { ok: true, delivered: 0, skipped: 'quota_or_quiet' };
   }
+  if (companionInFlight) return companionInFlight;
 
-  const funds = useFundStore.getState().funds;
-  const estimations = useFundStore.getState().estimations;
-  const tradeState = useTradeStore.getState();
-  const accounts = useAccountStore.getState().accounts;
+  companionInFlight = (async () => {
+    try {
+      const funds = useFundStore.getState().funds;
+      const estimations = useFundStore.getState().estimations;
+      const tradeState = useTradeStore.getState();
+      const accounts = useAccountStore.getState().accounts;
 
-  const summary = computePortfolioSummaryData({
-    funds,
-    estimations,
-    transactions: tradeState.transactions,
-    dcaPlans: tradeState.dcaPlans,
-    accounts,
-    getPosition: tradeState.getPosition,
-    accountId: 'all',
-  });
-
-  const todayStats = getTodayProactiveStats(proactive, nowMs);
-  const checkIn = evaluateScheduledCheckIns({
-    nowMs,
-    tier,
-    holdings: summary.holdings,
-    sentSlotsToday: todayStats.sentSlotsToday,
-    deliveredTodayCount: todayStats.proactiveChatCountToday,
-    lastDeliveredTs: proactive.lastProactiveChatTs,
-    consecutiveDismisses: proactive.consecutiveDismisses,
-  });
-
-  if (!checkIn) {
-    return { ok: true, delivered: 0, skipped: 'no_slot' };
-  }
-
-  const msgId = useChatStore.getState().appendProactiveMessage({
-    content: checkIn.content,
-    model: `芝麻主动陪伴 · ${checkIn.tag}`,
-  });
-
-  if (msgId) {
-    useProactiveStore.getState().markProactiveChatDelivered(checkIn.slotKey, nowMs);
-    if (!isAdvisorVisible) {
-      useProactiveStore.getState().addUnreadProactive(msgId);
-    }
-    const clock = getChinaClock();
-    const isOffHours = !clock.isWeekday || clock.hour >= 21 || clock.hour < 8;
-    if (
-      useProactiveStore
-        .getState()
-        .canPushNotification(checkIn.slotKey, { isCriticalStatutory: false, isOffHours })
-    ) {
-      const pushed = await notifyProactiveSignal({
-        key: checkIn.slotKey,
-        eyebrow: `芝麻 · ${checkIn.tag}`,
-        title: checkIn.title,
-        summary: checkIn.content.replace(/[*`#]+/g, '').slice(0, 100),
-        primaryAction: { type: 'open_advisor_inbox' },
+      const summary = computePortfolioSummaryData({
+        funds,
+        estimations,
+        transactions: tradeState.transactions,
+        dcaPlans: tradeState.dcaPlans,
+        accounts,
+        getPosition: tradeState.getPosition,
+        accountId: 'all',
       });
-      if (pushed) {
-        useProactiveStore.getState().markNotified(checkIn.slotKey);
+
+      const cur = useProactiveStore.getState();
+      const todayStats = getTodayProactiveStats(cur, nowMs);
+      const checkIn = evaluateScheduledCheckIns({
+        nowMs,
+        tier,
+        holdings: summary.holdings,
+        sentSlotsToday: todayStats.sentSlotsToday,
+        deliveredTodayCount: todayStats.proactiveChatCountToday,
+        lastDeliveredTs: cur.lastProactiveChatTs,
+        consecutiveDismisses: cur.consecutiveDismisses,
+      });
+
+      if (!checkIn) {
+        return { ok: true, delivered: 0, skipped: 'no_slot' };
       }
+
+      const deliverNowMs = Date.now();
+      const quota = useProactiveStore.getState().tryConsumeProactiveQuota({
+        channel: 'companion',
+        slotKey: checkIn.slotKey,
+        nowMs: deliverNowMs,
+      });
+      if (!quota.allowed) {
+        return { ok: true, delivered: 0, skipped: quota.reason || 'quota_or_quiet' };
+      }
+
+      const msgId = useChatStore.getState().appendProactiveMessage(
+        {
+          dedupKey: checkIn.slotKey,
+          content: checkIn.content,
+          model: `芝麻主动陪伴 · ${checkIn.tag}`,
+        },
+        { quotaAlreadyConsumed: true }
+      );
+
+      if (msgId) {
+        if (!isAdvisorVisible) {
+          useProactiveStore.getState().addUnreadProactive(msgId);
+        }
+        const clock = getChinaClock(deliverNowMs);
+        const isOffHours = !clock.isWeekday || clock.hour >= 21 || clock.hour < 8;
+        if (
+          useProactiveStore.getState().canPushNotification(checkIn.slotKey, {
+            isCriticalStatutory: false,
+            isOffHours,
+            forDeliveredChat: true,
+            nowMs: deliverNowMs,
+          })
+        ) {
+          const pushed = await notifyProactiveSignal({
+            key: checkIn.slotKey,
+            eyebrow: `芝麻 · ${checkIn.tag}`,
+            title: checkIn.title,
+            summary: checkIn.content.replace(/[*`#]+/g, '').slice(0, 100),
+            primaryAction: { type: 'open_advisor_inbox' },
+          });
+          if (pushed) {
+            useProactiveStore.getState().markNotified(checkIn.slotKey, deliverNowMs);
+          }
+        }
+        return { ok: true, delivered: 1, slotKey: checkIn.slotKey };
+      }
+
+      useProactiveStore.getState().rollbackConsumedQuota(quota.rollbackToken);
+      return { ok: true, delivered: 0, skipped: 'duplicate_msg' };
+    } finally {
+      companionInFlight = null;
     }
-    return { ok: true, delivered: 1, slotKey: checkIn.slotKey };
-  }
+  })();
 
-  return { ok: true, delivered: 0 };
+  return companionInFlight;
 }
-
-let watchInFlight = null;
 
 /**
  * 主动看盘技术面巡检（边沿触发状态机 + 冷却防抖 + 短平快实时反馈）
@@ -482,6 +571,9 @@ export async function runIntradayWatchPatrol({ isAdvisorVisible = false, maxFund
     : [];
   if (enabledSignals.length === 0) {
     return { ok: true, skipped: 'no_signals', delivered: 0 };
+  }
+  if (!proactive.canDeliverProactiveChat({ channel: 'watch' })) {
+    return { ok: true, skipped: 'quota_or_quiet', delivered: 0 };
   }
   if (watchInFlight) return watchInFlight;
 
@@ -548,26 +640,37 @@ export async function runIntradayWatchPatrol({ isAdvisorVisible = false, maxFund
 
       let delivered = 0;
       for (const sig of allTriggered) {
-        const cur = useProactiveStore.getState();
-        if (!cur.canDeliverProactiveChat({ channel: 'watch', isCriticalStatutory: false, isP0Macro: false })) {
+        const deliverNowMs = Date.now();
+        const quota = useProactiveStore.getState().tryConsumeProactiveQuota({
+          channel: 'watch',
+          slotKey: sig.key,
+          isCriticalStatutory: false,
+          isP0Macro: false,
+          nowMs: deliverNowMs,
+        });
+        if (!quota.allowed) {
           break;
         }
-        const msgId = useChatStore.getState().appendProactiveMessage({
-          content: sig.shortFeedback,
-          model: `芝麻主动看盘 · ${sig.signalName}`,
-        });
+        const msgId = useChatStore.getState().appendProactiveMessage(
+          {
+            dedupKey: sig.key,
+            content: sig.shortFeedback,
+            model: `芝麻主动看盘 · ${sig.signalName}`,
+          },
+          { quotaAlreadyConsumed: true }
+        );
         if (msgId) {
           delivered++;
-          useProactiveStore.getState().markProactiveChatDelivered(sig.key, Date.now(), {
-            channel: 'watch',
-          });
           if (!isAdvisorVisible) {
             useProactiveStore.getState().addUnreadProactive(msgId);
           }
           if (
-            useProactiveStore
-              .getState()
-              .canPushNotification(sig.key, { isCriticalStatutory: false, isOffHours })
+            useProactiveStore.getState().canPushNotification(sig.key, {
+              isCriticalStatutory: false,
+              isOffHours,
+              forDeliveredChat: true,
+              nowMs: deliverNowMs,
+            })
           ) {
             const pushed = await notifyProactiveSignal({
               key: sig.key,
@@ -578,9 +681,11 @@ export async function runIntradayWatchPatrol({ isAdvisorVisible = false, maxFund
               primaryAction: { type: 'open_advisor_inbox' },
             });
             if (pushed) {
-              useProactiveStore.getState().markNotified(sig.key);
+              useProactiveStore.getState().markNotified(sig.key, deliverNowMs);
             }
           }
+        } else {
+          useProactiveStore.getState().rollbackConsumedQuota(quota.rollbackToken);
         }
       }
 

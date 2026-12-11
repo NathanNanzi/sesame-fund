@@ -31,7 +31,9 @@ import useTradeStore from './store/useTradeStore';
 import useAccountStore from './store/useAccountStore';
 import useSettingsStore from './store/useSettingsStore';
 import useStrategyStore from './store/useStrategyStore';
-import useProactiveStore from './store/useProactiveStore';
+import useProactiveStore, {
+  buildNativeWatchdogPolicySnapshot,
+} from './store/useProactiveStore';
 import useChatStore from './store/useChatStore';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -45,6 +47,7 @@ import {
   getChinaClock,
 } from './services/proactiveAgentEngine';
 import {
+  withProactivePatrolLock,
   runPortfolioDecisionPatrol,
   runPrimaryIntelPatrol,
   runProactiveCompanionCheckIn,
@@ -54,7 +57,13 @@ import {
   registerSesameLiveTapHandler,
   setAppBackgroundState,
   syncBackgroundWatchdog,
+  consumeNativeWatchdogQuotaDelta,
 } from './utils/sesameLiveActivity';
+import {
+  captureTabScrollAnchor,
+  resolveTabRestoreTarget,
+  shouldRecordScrollEvent,
+} from './utils/advisorScrollAnchor';
 import {
   initMobileStatusBar,
   initIosKeyboardOffset,
@@ -110,9 +119,13 @@ export default function App() {
   const detailIndexRef = useRef(detailIndex);
   const profitAnalysisOpenRef = useRef(profitAnalysisOpen);
   const activeTabRef = useRef(activeTab);
+  const committedTabRef = useRef(activeTab);
+  const isRestoringScrollRef = useRef(false);
+  const forceAdvisorBottomRef = useRef(false);
   const lastBackPressRef = useRef(0);
   const mainScrollRef = useRef(null);
   const tabScrollTopRef = useRef({});
+  const advisorScrollAnchorRef = useRef(null);
 
   settingsOpenRef.current = settingsOpen;
   settingsSubPageRef.current = settingsSubPage;
@@ -125,10 +138,53 @@ export default function App() {
   profitAnalysisOpenRef.current = profitAnalysisOpen;
   activeTabRef.current = activeTab;
 
-  const handleChangeTab = useCallback((nextTab) => {
+  const handleChangeTab = useCallback((nextTab, opts = {}) => {
     const scroller = mainScrollRef.current;
-    if (scroller && activeTabRef.current) {
-      tabScrollTopRef.current[activeTabRef.current] = scroller.scrollTop;
+    const prevTab = activeTabRef.current;
+    if (nextTab === prevTab) {
+      if (nextTab === 'advisor' && opts?.forceBottom && scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
+        tabScrollTopRef.current.advisor = scroller.scrollTop;
+        const activeSession = useChatStore.getState().getActiveSession();
+        advisorScrollAnchorRef.current = captureTabScrollAnchor({
+          tab: 'advisor',
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+          clientHeight: scroller.clientHeight,
+          sessionId: activeSession?.id || '',
+          messageCount: activeSession?.messages?.length || 0,
+        });
+      }
+      return;
+    }
+
+    if (
+      scroller &&
+      prevTab &&
+      shouldRecordScrollEvent({
+        isRestoring: isRestoringScrollRef.current,
+        committedTab: committedTabRef.current,
+        activeTab: prevTab,
+      })
+    ) {
+      tabScrollTopRef.current[prevTab] = scroller.scrollTop;
+      if (prevTab === 'advisor') {
+        const activeSession = useChatStore.getState().getActiveSession();
+        advisorScrollAnchorRef.current = captureTabScrollAnchor({
+          tab: 'advisor',
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+          clientHeight: scroller.clientHeight,
+          sessionId: activeSession?.id || '',
+          messageCount: activeSession?.messages?.length || 0,
+        });
+      }
+    }
+
+    // 切换期间立即冻结 onScroll 写入，杜绝旧 Tab 惯性滚动或 WebView display:none 布局重置覆写锚点为 0
+    isRestoringScrollRef.current = true;
+    if (nextTab === 'advisor' && opts?.forceBottom) {
+      forceAdvisorBottomRef.current = true;
     }
     setActiveTab(nextTab);
     setVisitedTabs((prev) => {
@@ -139,21 +195,105 @@ export default function App() {
     });
   }, []);
 
-  // 跨 Tab 滚动锚点精确恢复（误差 0px）：绘制前同步恢复 + 下一帧二次校准，防止切回芝麻页滚动归零
+  // 跨 Tab 滚动锚点精确恢复（兼顾 Android WebView 布局延迟与芝麻聊天页默认贴底/离开位记忆）
   useLayoutEffect(() => {
     const scroller = mainScrollRef.current;
-    if (!scroller) return;
-    const saved = Number(tabScrollTopRef.current[activeTab] || 0);
-    scroller.scrollTop = saved;
-    const rafId = window.requestAnimationFrame(() => {
-      if (mainScrollRef.current && activeTabRef.current === activeTab) {
-        const latestSaved = Number(tabScrollTopRef.current[activeTab] || 0);
-        if (Math.abs(mainScrollRef.current.scrollTop - latestSaved) > 0) {
-          mainScrollRef.current.scrollTop = latestSaved;
-        }
+    committedTabRef.current = activeTab;
+    if (!scroller) {
+      isRestoringScrollRef.current = false;
+      forceAdvisorBottomRef.current = false;
+      return undefined;
+    }
+
+    isRestoringScrollRef.current = true;
+    let userInterrupted = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer1 = 0;
+    let timer2 = 0;
+
+    const releaseGuard = () => {
+      isRestoringScrollRef.current = false;
+      forceAdvisorBottomRef.current = false;
+    };
+
+    const onUserTouch = () => {
+      userInterrupted = true;
+      releaseGuard();
+    };
+
+    const applyTarget = () => {
+      if (userInterrupted || !mainScrollRef.current || activeTabRef.current !== activeTab) {
+        return false;
       }
+      const el = mainScrollRef.current;
+      const advisorSession = activeTab === 'advisor' ? useChatStore.getState().getActiveSession() : null;
+      const plan = resolveTabRestoreTarget({
+        tab: activeTab,
+        savedTop: tabScrollTopRef.current[activeTab] || 0,
+        advisorAnchor: advisorScrollAnchorRef.current,
+        advisorSessionId: advisorSession?.id || '',
+        advisorMessageCount: advisorSession?.messages?.length || 0,
+        forceAdvisorBottom: forceAdvisorBottomRef.current,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      });
+
+      const desiredTop = plan.mode === 'bottom' ? el.scrollHeight : plan.targetTop;
+      if (Math.abs(el.scrollTop - desiredTop) > 1 || (plan.mode === 'bottom' && el.scrollHeight > el.clientHeight)) {
+        el.scrollTop = desiredTop;
+      }
+      if (activeTab === 'advisor' && el.scrollHeight > el.clientHeight) {
+        tabScrollTopRef.current.advisor = el.scrollTop;
+        advisorScrollAnchorRef.current = captureTabScrollAnchor({
+          tab: 'advisor',
+          scrollTop: el.scrollTop,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+          sessionId: advisorSession?.id || '',
+          messageCount: advisorSession?.messages?.length || 0,
+        });
+      }
+      return plan.needsLayoutSettle || plan.mode === 'bottom';
+    };
+
+    scroller.addEventListener('touchstart', onUserTouch, { passive: true, once: true });
+    scroller.addEventListener('pointerdown', onUserTouch, { passive: true, once: true });
+    scroller.addEventListener('wheel', onUserTouch, { passive: true, once: true });
+
+    applyTarget();
+    raf1 = window.requestAnimationFrame(() => {
+      applyTarget();
+      raf2 = window.requestAnimationFrame(() => {
+        const keepSettling = applyTarget();
+        if (!keepSettling && activeTab !== 'advisor') {
+          releaseGuard();
+        }
+      });
     });
-    return () => window.cancelAnimationFrame(rafId);
+
+    timer1 = window.setTimeout(() => {
+      applyTarget();
+      if (activeTab !== 'advisor') {
+        releaseGuard();
+      }
+    }, 80);
+
+    timer2 = window.setTimeout(() => {
+      applyTarget();
+      releaseGuard();
+    }, 180);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer1);
+      window.clearTimeout(timer2);
+      scroller.removeEventListener('touchstart', onUserTouch);
+      scroller.removeEventListener('pointerdown', onUserTouch);
+      scroller.removeEventListener('wheel', onUserTouch);
+      releaseGuard();
+    };
   }, [activeTab]);
 
   const showToast = useCallback((msg) => {
@@ -301,27 +441,40 @@ export default function App() {
           });
           const clock = getChinaClock();
           const isOffHours = !clock.isWeekday || clock.hour >= 21 || clock.hour < 8;
+          const latestProactive = useProactiveStore.getState();
           const pushCandidate = insights.find(
             (it) =>
               it.notifiable &&
-              proactiveState.canPushNotification(it.key, {
+              latestProactive.canPushNotification(it.key, {
                 isCriticalStatutory: false,
                 isOffHours,
               })
           );
           if (pushCandidate) {
-            const pushed = await notifyProactiveSignal(pushCandidate);
-            if (pushed) proactiveState.markNotified(pushCandidate.key);
+            const nowMs = Date.now();
+            const quota = useProactiveStore.getState().tryConsumeProactiveQuota({
+              channel: 'insight_notif',
+              slotKey: pushCandidate.key,
+              nowMs,
+            });
+            if (quota.allowed) {
+              const pushed = await notifyProactiveSignal(pushCandidate);
+              if (pushed) {
+                useProactiveStore.getState().markNotified(pushCandidate.key, nowMs);
+              } else {
+                useProactiveStore.getState().rollbackConsumedQuota(quota.rollbackToken);
+              }
+            }
           }
 
-          // 优先级串行主动巡检：账本决策（7天费率/尾盘行动单/晚间净值日结/定投护航/结构排雷）> 技术看盘 > 异动陪伴 > 一手快讯（≤25%子配额）
-          (async () => {
+          // 优先级串行主动巡检（全局互斥锁）：账本决策（7天费率/尾盘行动单/晚间净值日结/定投护航/结构排雷）> 技术看盘 > 异动陪伴 > 一手快讯（≤25%子配额）
+          withProactivePatrolLock(async () => {
             const visible = activeTabRef.current === 'advisor';
             await runPortfolioDecisionPatrol({ isAdvisorVisible: visible }).catch(() => {});
             await runIntradayWatchPatrol({ isAdvisorVisible: visible }).catch(() => {});
             await runProactiveCompanionCheckIn({ isAdvisorVisible: visible }).catch(() => {});
             await runPrimaryIntelPatrol({ force: false, isAdvisorVisible: visible }).catch(() => {});
-          })();
+          });
         }
 
         if (!silent) {
@@ -458,7 +611,7 @@ export default function App() {
         return 'handled';
       }
       if (activeTabRef.current !== 'portfolio') {
-        setActiveTab('portfolio');
+        handleChangeTab('portfolio');
         return 'handled';
       }
       const now = Date.now();
@@ -481,7 +634,7 @@ export default function App() {
       setDetailIndex(null);
       setDetailSector(null);
       setProfitAnalysisOpen(false);
-      handleChangeTab('advisor');
+      handleChangeTab('advisor', { forceBottom: true });
     }).then((fn) => {
       removeLiveTap = fn;
     });
@@ -491,11 +644,16 @@ export default function App() {
       CapApp.addListener('appStateChange', ({ isActive }) => {
         setAppBackgroundState(!isActive);
         if (isActive) {
-          (async () => {
+          withProactivePatrolLock(async () => {
+            // 回前台第一时间合并 Android 原生后台 Watchdog 已消耗额度，严防双端额度叠加超限
+            const delta = await consumeNativeWatchdogQuotaDelta().catch(() => null);
+            if (delta) {
+              useProactiveStore.getState().reconcileNativeQuotaUsage(delta);
+            }
             const visible = activeTabRef.current === 'advisor';
             await runPortfolioDecisionPatrol({ isAdvisorVisible: visible }).catch(() => {});
             await runProactiveCompanionCheckIn({ isAdvisorVisible: visible }).catch(() => {});
-          })();
+          });
         }
       })
         .then((h) => {
@@ -528,33 +686,55 @@ export default function App() {
     }
     init();
 
-    const warmTimer = setTimeout(() => {
-      if (!cancelled) {
-        fetchAllMarketIndices().catch(() => {});
-        fetchSectorRankList('hy2', 'down', 30).catch(() => {});
-        const p = useProactiveStore.getState();
-        if (p.enabled && p.quantWindowEnabled) {
-          syncQuantWindowNotification(true, p.quantWindowTime || '14:35').catch(() => {});
-        }
-        syncBackgroundWatchdog({
-          enabled: Boolean(p.enabled && (p.intelEnabled || p.techWatchEnabled)),
-          intervalMinutes: 15,
-        }).catch(() => {});
+    const warmTimer = setTimeout(async () => {
+      if (cancelled) return;
+      fetchAllMarketIndices().catch(() => {});
+      fetchSectorRankList('hy2', 'down', 30).catch(() => {});
+      // 启动时先合并原生 Watchdog 后台已消耗额度，再同步最新策略与计数镜像回原生层
+      const delta = await consumeNativeWatchdogQuotaDelta().catch(() => null);
+      if (delta && !cancelled) {
+        useProactiveStore.getState().reconcileNativeQuotaUsage(delta);
       }
+      if (cancelled) return;
+      const p = useProactiveStore.getState();
+      const hasQuota = Boolean(p.enabled && Number(p.dailyChatLimit ?? 6) > 0);
+      syncQuantWindowNotification(
+        Boolean(hasQuota && p.quantWindowEnabled),
+        p.quantWindowTime || '14:35'
+      ).catch(() => {});
+      syncBackgroundWatchdog(buildNativeWatchdogPolicySnapshot(p)).catch(() => {});
     }, 600);
+
+    // 实时镜像同步：当用户修改每日上限/免打扰/开关或发出新主动消息时，立即同步至 Android 原生 Watchdog 与本地定时通知
+    let lastPolicyFingerprint = '';
+    let lastQuantFingerprint = '';
+    const unsubscribeProactiveSync = useProactiveStore.subscribe((state) => {
+      const snap = buildNativeWatchdogPolicySnapshot(state);
+      const fp = JSON.stringify(snap);
+      if (fp !== lastPolicyFingerprint) {
+        lastPolicyFingerprint = fp;
+        syncBackgroundWatchdog(snap).catch(() => {});
+      }
+      const quantOn = Boolean(state.enabled && snap.dailyChatLimit > 0 && state.quantWindowEnabled);
+      const quantFp = `${quantOn}|${state.quantWindowTime || '14:35'}`;
+      if (quantFp !== lastQuantFingerprint) {
+        lastQuantFingerprint = quantFp;
+        syncQuantWindowNotification(quantOn, state.quantWindowTime || '14:35').catch(() => {});
+      }
+    });
 
     const unregisterNotifTap = registerNotificationTapHandler((extra) => {
       if (!extra) return;
       if (extra.action === 'open_advisor_inbox') {
         setDetailFund(null);
         setProfitAnalysisOpen(false);
-        handleChangeTab('advisor');
+        handleChangeTab('advisor', { forceBottom: true });
         useProactiveStore.getState().clearUnreadProactive();
       } else if (extra.action === 'open_fund' && extra.fundCode) {
         const hit = useFundStore.getState().funds.find((f) => f.code === extra.fundCode);
         if (hit) setDetailFund(hit);
       } else if (extra.action === 'ask_advisor' && extra.prompt) {
-        handleChangeTab('advisor');
+        handleChangeTab('advisor', { forceBottom: true });
         setPendingAdvisorLaunch({ prompt: extra.prompt, ts: Date.now() });
       } else {
         handleChangeTab('portfolio');
@@ -569,6 +749,7 @@ export default function App() {
       cancelled = true;
       clearTimeout(warmTimer);
       clearInterval(timer);
+      unsubscribeProactiveSync?.();
       unregisterNotifTap?.();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -658,7 +839,7 @@ export default function App() {
       setDetailFund(null);
       setProfitAnalysisOpen(false);
       setHistoricalPnlCtx(null);
-      handleChangeTab('advisor');
+      handleChangeTab('advisor', { forceBottom: true });
       setPendingAdvisorLaunch({ ...payload, ts: Date.now() });
     },
     [handleChangeTab]
@@ -789,8 +970,28 @@ export default function App() {
             ref={mainScrollRef}
             className="app-scroll-v2"
             onScroll={(e) => {
-              if (activeTabRef.current) {
-                tabScrollTopRef.current[activeTabRef.current] = e.currentTarget.scrollTop;
+              const curTab = activeTabRef.current;
+              if (
+                !shouldRecordScrollEvent({
+                  isRestoring: isRestoringScrollRef.current,
+                  committedTab: committedTabRef.current,
+                  activeTab: curTab,
+                })
+              ) {
+                return;
+              }
+              const el = e.currentTarget;
+              tabScrollTopRef.current[curTab] = el.scrollTop;
+              if (curTab === 'advisor') {
+                const activeSession = useChatStore.getState().getActiveSession();
+                advisorScrollAnchorRef.current = captureTabScrollAnchor({
+                  tab: 'advisor',
+                  scrollTop: el.scrollTop,
+                  scrollHeight: el.scrollHeight,
+                  clientHeight: el.clientHeight,
+                  sessionId: activeSession?.id || '',
+                  messageCount: activeSession?.messages?.length || 0,
+                });
               }
             }}
           >

@@ -104,15 +104,62 @@ export async function stopPersistentMarketWatch() {
   }
 }
 
-export async function syncBackgroundWatchdog({ enabled = true, intervalMinutes = 15 } = {}) {
+export async function syncBackgroundWatchdog({
+  enabled = true,
+  intelEnabled,
+  dailyChatLimit,
+  intelSubQuota,
+  minIntervalMinutes,
+  quietHoursEnabled,
+  quietHoursStart,
+  quietHoursEnd,
+  quotaDate,
+  usedToday,
+  intelUsedToday,
+  lastDeliveredTs,
+  intervalMinutes = 15,
+} = {}) {
   if (!SesameLiveActivity) return { ok: false };
   try {
-    return await SesameLiveActivity.syncWatchdog({
+    const payload = {
       enabled: Boolean(enabled),
       intervalMinutes: Math.max(15, Math.round(Number(intervalMinutes) || 15)),
-    });
+    };
+    if (typeof intelEnabled === 'boolean') payload.intelEnabled = intelEnabled;
+    if (typeof dailyChatLimit === 'number' && Number.isFinite(dailyChatLimit)) {
+      payload.dailyChatLimit = Math.max(0, Math.round(dailyChatLimit));
+    }
+    if (typeof intelSubQuota === 'number' && Number.isFinite(intelSubQuota)) {
+      payload.intelSubQuota = Math.max(0, Math.round(intelSubQuota));
+    }
+    if (typeof minIntervalMinutes === 'number' && Number.isFinite(minIntervalMinutes)) {
+      payload.minIntervalMinutes = Math.max(0, Math.round(minIntervalMinutes));
+    }
+    if (typeof quietHoursEnabled === 'boolean') payload.quietHoursEnabled = quietHoursEnabled;
+    if (typeof quietHoursStart === 'string') payload.quietHoursStart = quietHoursStart;
+    if (typeof quietHoursEnd === 'string') payload.quietHoursEnd = quietHoursEnd;
+    if (typeof quotaDate === 'string') payload.quotaDate = quotaDate;
+    if (typeof usedToday === 'number' && Number.isFinite(usedToday)) {
+      payload.usedToday = Math.max(0, Math.round(usedToday));
+    }
+    if (typeof intelUsedToday === 'number' && Number.isFinite(intelUsedToday)) {
+      payload.intelUsedToday = Math.max(0, Math.round(intelUsedToday));
+    }
+    if (typeof lastDeliveredTs === 'number' && Number.isFinite(lastDeliveredTs)) {
+      payload.lastDeliveredTs = Math.max(0, Math.round(lastDeliveredTs));
+    }
+    return await SesameLiveActivity.syncWatchdog(payload);
   } catch {
     return { ok: false };
+  }
+}
+
+export async function consumeNativeWatchdogQuotaDelta() {
+  if (!SesameLiveActivity) return null;
+  try {
+    return await SesameLiveActivity.consumeWatchdogQuotaDelta();
+  } catch {
+    return null;
   }
 }
 

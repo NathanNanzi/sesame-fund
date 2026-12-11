@@ -6,6 +6,11 @@
  */
 
 import { create } from 'zustand';
+import useProactiveStore, {
+  deriveProactivityPolicyFromLimit,
+  getProactivityTierById,
+  getTodayProactiveStats,
+} from './useProactiveStore.js';
 import {
   PRESET_TOPICS,
   buildStructuredReview,
@@ -306,12 +311,30 @@ const useChatStore = create((set, get) => {
      * v5.6.1 双轨并存：主动情报推送同时投递到：
      * 1) 专属 `intelInbox` 情报分类收件箱（方便集中复盘、展开全文、跳原文与深聊）；
      * 2) 当前正常聊天窗口（让用户在日常聊天界面一眼看到并直接追问）。
-     * 两条链路同源幂等去重，绝不重复刷屏。
+     * 两条链路同源幂等去重，绝不重复刷屏；并在底层写入口加装硬上限底线门禁，防止任何绕过路径突破每日上限。
      */
-    appendProactiveMessage: (message) => {
+    appendProactiveMessage: (message, options = {}) => {
       const state = get();
       const intel = message?.proactiveIntel || null;
       const dedupKey = intel?.id || message?.dedupKey || '';
+
+      // 底层硬上限底线门禁：非手动 force 且非已原子占坑的写入，若已关闭或今日配额已满直接拦截
+      if (!options?.manualForce && !options?.quotaAlreadyConsumed) {
+        const p = useProactiveStore.getState();
+        const limit =
+          typeof p.dailyChatLimit === 'number'
+            ? p.dailyChatLimit
+            : getProactivityTierById(p.proactivityTier).maxDailyChatMessages;
+        const policy = deriveProactivityPolicyFromLimit(limit);
+        const todayStats = getTodayProactiveStats(p, Date.now());
+        if (
+          !p.enabled ||
+          policy.maxDailyChatMessages <= 0 ||
+          todayStats.proactiveChatCountToday >= policy.maxDailyChatMessages
+        ) {
+          return null;
+        }
+      }
 
       if (dedupKey) {
         const existsInInbox = (state.intelInbox || []).some((it) => it.dedupKey === dedupKey);

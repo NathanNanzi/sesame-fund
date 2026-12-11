@@ -69,6 +69,7 @@ import {
 } from '../../utils/sesameSuggestionsEngine';
 import { analyzeSkillFile } from '../../services/skillIngestEngine';
 import { isIosNative, pushBackHandler } from '../../utils/mobileInit';
+import { isScrollerNearBottom } from '../../utils/advisorScrollAnchor';
 import { hapticLight } from '../../utils/haptics';
 import {
   startSesameLiveTask,
@@ -724,12 +725,17 @@ function AdvisorView({
 
   const abortRef = useRef(null);
   const bottomAnchorRef = useRef(null);
+  const messagesListRef = useRef(null);
   const inputRef = useRef(null);
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const lastBacktestRef = useRef(null);
   const shortcutsAnchorRef = useRef(null);
   const prevMsgCountRef = useRef(messages.length);
+  const prevSessionIdRef = useRef(activeSession?.id || '');
+  const wasActiveRef = useRef(false);
+  const pinnedToBottomRef = useRef(true);
+  const pendingBottomOnActivateRef = useRef(messages.length > 0);
   const shouldForceScrollBottomRef = useRef(false);
 
   const isZeroState = messages.length === 0;
@@ -941,24 +947,156 @@ function AdvisorView({
     }
   }, [isActive]);
 
-  // 智能滚动锚点：切回芝麻页绝不强制归零或重置已读位置；仅在用户刚发消息或原本已处于底部时跟随新消息
+  // 追踪用户在芝麻聊天页的实时贴底状态（供后台来新消息、子页返回与图片/卡片异步撑高时判断是否保持贴底）
   useEffect(() => {
+    if (!isActive) return undefined;
+    const scroller = bottomAnchorRef.current?.closest('.app-scroll-v2');
+    if (!scroller) return undefined;
+    const syncPinned = () => {
+      pinnedToBottomRef.current = isScrollerNearBottom({
+        scrollTop: scroller.scrollTop,
+        scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight,
+      });
+    };
+    scroller.addEventListener('scroll', syncPinned, { passive: true });
+    return () => scroller.removeEventListener('scroll', syncPinned);
+  }, [isActive, activeSession?.id]);
+
+  // Android WebView 切回后卡片/图片异步排版撑高时，若用户原本贴底则自动保持贴底不飘走
+  useEffect(() => {
+    if (!isActive || isZeroState || typeof ResizeObserver === 'undefined') return undefined;
+    const listEl = messagesListRef.current;
+    const scroller = bottomAnchorRef.current?.closest('.app-scroll-v2');
+    if (!listEl || !scroller) return undefined;
+
+    let userTouching = false;
+    const onTouchStart = () => {
+      userTouching = true;
+    };
+    const onTouchEnd = () => {
+      userTouching = false;
+      pinnedToBottomRef.current = isScrollerNearBottom({
+        scrollTop: scroller.scrollTop,
+        scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight,
+      });
+    };
+    scroller.addEventListener('touchstart', onTouchStart, { passive: true });
+    scroller.addEventListener('touchend', onTouchEnd, { passive: true });
+    scroller.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    const ro = new ResizeObserver(() => {
+      if (userTouching || !pinnedToBottomRef.current) return;
+      const dist = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      if (dist > 2) {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
+    });
+    ro.observe(listEl);
+
+    return () => {
+      ro.disconnect();
+      scroller.removeEventListener('touchstart', onTouchStart);
+      scroller.removeEventListener('touchend', onTouchEnd);
+      scroller.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [isActive, isZeroState, activeSession?.id]);
+
+  // 智能滚动锚点：
+  // 1) 切回芝麻页绝不强制归零或重置已读位置；离开前停中间就保持原位，离开前在底部/首次进入/切会话/有新消息就稳定贴底；
+  // 2) 离开期间收到新消息不再偷跑丢弃，切回瞬间立即定位到最新底部；
+  // 3) 兼顾 Android WebView 首帧布局延迟，采用瞬时 scrollTop + 双帧兜底避免 smooth 动画被中断滚回顶部。
+  useEffect(() => {
+    const curSessionId = activeSession?.id || '';
+    const sessionChanged = curSessionId !== prevSessionIdRef.current;
     const prevCount = prevMsgCountRef.current;
-    prevMsgCountRef.current = messages.length;
-    if (!isActive) return;
+    const hasNewMessage = messages.length > prevCount;
+    const becameActive = isActive && !wasActiveRef.current;
+
+    if (sessionChanged) {
+      prevSessionIdRef.current = curSessionId;
+      prevMsgCountRef.current = messages.length;
+      pinnedToBottomRef.current = true;
+      if (messages.length > 0) {
+        pendingBottomOnActivateRef.current = true;
+      }
+    } else if (!isActive) {
+      // 离开芝麻页期间如果来了新主动消息且离开前在底部，记住待切回后贴底，不要提前丢弃
+      if (hasNewMessage && pinnedToBottomRef.current) {
+        pendingBottomOnActivateRef.current = true;
+      }
+      prevMsgCountRef.current = messages.length;
+      wasActiveRef.current = false;
+      return undefined;
+    } else {
+      prevMsgCountRef.current = messages.length;
+    }
+
+    wasActiveRef.current = isActive;
+    if (!isActive || messages.length === 0) return undefined;
 
     const scroller = bottomAnchorRef.current?.closest('.app-scroll-v2');
-    const distFromBottom = scroller
-      ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
-      : 0;
-    const isNearBottom = distFromBottom <= 108;
-    const hasNewMessage = messages.length > prevCount;
+    const isNearBottom = scroller
+      ? isScrollerNearBottom({
+          scrollTop: scroller.scrollTop,
+          scrollHeight: scroller.scrollHeight,
+          clientHeight: scroller.clientHeight,
+        })
+      : true;
+
+    const needInstantBottom =
+      sessionChanged ||
+      (becameActive && (pendingBottomOnActivateRef.current || pinnedToBottomRef.current));
+
+    if (needInstantBottom) {
+      pendingBottomOnActivateRef.current = false;
+      shouldForceScrollBottomRef.current = false;
+      pinnedToBottomRef.current = true;
+      let interrupted = false;
+      const onUserTouch = () => {
+        interrupted = true;
+      };
+      if (scroller) {
+        scroller.addEventListener('touchstart', onUserTouch, { passive: true, once: true });
+        scroller.addEventListener('pointerdown', onUserTouch, { passive: true, once: true });
+        scroller.addEventListener('wheel', onUserTouch, { passive: true, once: true });
+      }
+      const snapBottom = () => {
+        if (interrupted) return;
+        const el = bottomAnchorRef.current?.closest('.app-scroll-v2');
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+        } else {
+          bottomAnchorRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+        }
+      };
+      snapBottom();
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        snapBottom();
+        raf2 = window.requestAnimationFrame(snapBottom);
+      });
+      const t = window.setTimeout(snapBottom, 90);
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+        window.clearTimeout(t);
+        if (scroller) {
+          scroller.removeEventListener('touchstart', onUserTouch);
+          scroller.removeEventListener('pointerdown', onUserTouch);
+          scroller.removeEventListener('wheel', onUserTouch);
+        }
+      };
+    }
 
     if (shouldForceScrollBottomRef.current || (hasNewMessage && isNearBottom)) {
       shouldForceScrollBottomRef.current = false;
+      pinnedToBottomRef.current = true;
       bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
-  }, [messages.length, streaming, isActive]);
+    return undefined;
+  }, [messages.length, streaming, isActive, activeSession?.id]);
 
   const buildAnalyticsCtx = useCallback(
     () => ({
@@ -1554,7 +1692,7 @@ function AdvisorView({
 
       {/* 对话消息流 */}
       {!isZeroState && (
-        <div className="advisor-messages-list">
+        <div ref={messagesListRef} className="advisor-messages-list">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             return (

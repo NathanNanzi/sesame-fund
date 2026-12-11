@@ -55,7 +55,10 @@ import useTradeStore from '../../store/useTradeStore';
 import useFundStore from '../../store/useFundStore';
 import useStrategyStore from '../../store/useStrategyStore';
 import useChatStore from '../../store/useChatStore';
-import useProactiveStore, { getTodayProactiveStats } from '../../store/useProactiveStore';
+import useProactiveStore, {
+  buildNativeWatchdogPolicySnapshot,
+  getTodayProactiveStats,
+} from '../../store/useProactiveStore';
 import useSesameStore from '../../store/useSesameStore';
 import {
   PRESET_TOPICS,
@@ -1413,7 +1416,9 @@ export default function SesameHubModal({
                         proactive.updateProactiveSettings({ backgroundWatchEnabled: checked });
                         if (checked) {
                           await startPersistentMarketWatch();
-                          await syncBackgroundWatchdog({ enabled: true, intervalMinutes: 15 });
+                          await syncBackgroundWatchdog(
+                            buildNativeWatchdogPolicySnapshot(useProactiveStore.getState())
+                          );
                           onNotify?.('已开启盘中端侧保活与 15 分钟后台兜底巡检');
                         } else {
                           await stopPersistentMarketWatch();

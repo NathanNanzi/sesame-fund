@@ -13,6 +13,25 @@ import { DEFAULT_ENABLED_TECH_SIGNALS } from '../services/intradayWatchEngine.js
 const STORAGE_KEY = 'yangji-proactive-v1';
 export const MAX_DAILY_CHAT_LIMIT = 100;
 
+let patrolLockInFlight = null;
+
+/**
+ * 全局串行巡检锁：确保同一时刻全应用仅执行一条主动巡检链路，
+ * 防止 60s 定时器、回前台唤醒与手动刷新并发击穿每日上限。
+ */
+export async function withProactivePatrolLock(fn) {
+  if (typeof fn !== 'function') return null;
+  if (patrolLockInFlight) return patrolLockInFlight;
+  patrolLockInFlight = (async () => {
+    try {
+      return await fn();
+    } finally {
+      patrolLockInFlight = null;
+    }
+  })();
+  return patrolLockInFlight;
+}
+
 /**
  * 计算单日一手新闻/快讯的子配额上限（防新闻霸屏，保证至少 75%+ 额度留给账本决策与看盘）
  * - 0 条 → 0；1~3 条 → 1；4~100 条 → floor(limit * 25%)（至少 1 条且严格小于总上限）
@@ -240,6 +259,48 @@ export function getTodayProactiveStats(state, nowMs = Date.now()) {
       s.notifiedDate === today ? Number(s.notifiedTodayCount) || 0 : 0,
     notifiedKeysToday:
       s.notifiedDate === today && Array.isArray(s.notifiedKeysToday) ? s.notifiedKeysToday : [],
+  };
+}
+
+/**
+ * 生成同步给 Android 原生 SesameWatchdogWorker 的策略与当日配额镜像，
+ * 确保后台原生轮询与 JS 侧共享同一把硬上限锁、新闻子配额、冷却间隔与夜间免打扰。
+ */
+export function buildNativeWatchdogPolicySnapshot(state, nowMs = Date.now()) {
+  const s = state || {};
+  const limit =
+    typeof s.dailyChatLimit === 'number' && Number.isFinite(s.dailyChatLimit)
+      ? Math.min(MAX_DAILY_CHAT_LIMIT, Math.max(0, Math.round(s.dailyChatLimit)))
+      : getProactivityTierById(s.proactivityTier).maxDailyChatMessages;
+  const policy = deriveProactivityPolicyFromLimit(limit);
+  const intelSubQuota = deriveIntelSubQuota(policy.maxDailyChatMessages);
+  const todayStats = getTodayProactiveStats(s, nowMs);
+  const backoffFactor = (Number(s.consecutiveDismisses) || 0) >= 3 ? 2 : 1;
+  const minIntervalMinutes = policy.minIntervalMinutes * backoffFactor;
+  const intelEnabled = Boolean(
+    s.enabled && s.intelEnabled && policy.maxDailyChatMessages > 0 && intelSubQuota > 0
+  );
+
+  return {
+    enabled: intelEnabled,
+    intelEnabled,
+    dailyChatLimit: policy.maxDailyChatMessages,
+    intelSubQuota,
+    minIntervalMinutes,
+    quietHoursEnabled: Boolean(s.quietHoursEnabled),
+    quietHoursStart:
+      typeof s.quietHoursStart === 'string' && /^\d{2}:\d{2}$/.test(s.quietHoursStart)
+        ? s.quietHoursStart
+        : '22:30',
+    quietHoursEnd:
+      typeof s.quietHoursEnd === 'string' && /^\d{2}:\d{2}$/.test(s.quietHoursEnd)
+        ? s.quietHoursEnd
+        : '08:00',
+    quotaDate: todayStats.today,
+    usedToday: todayStats.proactiveChatCountToday,
+    intelUsedToday: todayStats.intelChatCountToday,
+    lastDeliveredTs: Number(s.lastProactiveChatTs) || 0,
+    intervalMinutes: 15,
   };
 }
 
@@ -525,6 +586,213 @@ const useProactiveStore = create((set, get) => {
 
     getTodayStats: (nowMs = Date.now()) => getTodayProactiveStats(get(), nowMs),
 
+    /**
+     * 原子检查并预占 1 个主动交互配额（同步事务，杜绝多条异步巡检并发击穿每日上限）
+     * - force: true（仅限用户亲手点「立即巡检」）直接放行但不计入自动上限
+     * - 返回 { allowed, reason, rollbackToken }；若后续写入因幂等去重跳过，可传 rollbackToken 精确回退
+     */
+    tryConsumeProactiveQuota: ({
+      channel = 'general',
+      slotKey = '',
+      nowMs = Date.now(),
+      isCriticalStatutory = false,
+      isP0Macro = false,
+      decisionCooldownKey = '',
+      extraSlotKeys = [],
+      force = false,
+    } = {}) => {
+      void isCriticalStatutory;
+      void isP0Macro;
+      if (force) {
+        return { allowed: true, reason: 'manual_force', rollbackToken: null };
+      }
+
+      let outcome = { allowed: false, reason: 'blocked', rollbackToken: null };
+      const today = todayKeyFromMs(nowMs);
+      const isIntel = channel === 'intel' || String(slotKey || '').startsWith('intel:');
+
+      set((s) => {
+        const limit =
+          typeof s.dailyChatLimit === 'number'
+            ? s.dailyChatLimit
+            : getProactivityTierById(s.proactivityTier).maxDailyChatMessages;
+        const policy = deriveProactivityPolicyFromLimit(limit);
+
+        // 硬底线 1：关闭总开关或上限为 0 时一律拦截
+        if (!s.enabled || policy.maxDailyChatMessages <= 0) {
+          outcome = { allowed: false, reason: 'disabled_or_zero', rollbackToken: null };
+          return s;
+        }
+
+        // 硬底线 2：夜间免打扰铁闸
+        const inQuiet = isWithinQuietHours({
+          nowMs,
+          enabled: s.quietHoursEnabled,
+          start: s.quietHoursStart,
+          end: s.quietHoursEnd,
+        });
+        if (inQuiet) {
+          outcome = { allowed: false, reason: 'quiet_hours', rollbackToken: null };
+          return s;
+        }
+
+        const sameChat = s.proactiveChatDate === today;
+        const prevCount = sameChat ? Number(s.proactiveChatCountToday) || 0 : 0;
+        const sameIntel = s.intelChatDate === today;
+        const prevIntelCount = sameIntel ? Number(s.intelChatCountToday) || 0 : 0;
+        const sameSlots = s.sentSlotsDate === today;
+        const prevSlots = sameSlots && Array.isArray(s.sentSlotsToday) ? s.sentSlotsToday : [];
+
+        // 硬底线 3：全局每日主动上限为绝对天花板
+        if (prevCount >= policy.maxDailyChatMessages) {
+          outcome = { allowed: false, reason: 'daily_limit_reached', rollbackToken: null };
+          return s;
+        }
+
+        // 硬底线 4：一手新闻/快讯独立子配额（≤25%）
+        if (isIntel) {
+          const intelLimit = deriveIntelSubQuota(policy.maxDailyChatMessages);
+          if (prevIntelCount >= intelLimit) {
+            outcome = { allowed: false, reason: 'intel_subquota_reached', rollbackToken: null };
+            return s;
+          }
+        }
+
+        // 硬底线 5：同日同 slotKey 幂等防重
+        if (slotKey && prevSlots.includes(slotKey)) {
+          outcome = { allowed: false, reason: 'duplicate_slot', rollbackToken: null };
+          return s;
+        }
+
+        // 硬底线 6：最小冷却间隔全覆盖
+        const backoffFactor = (s.consecutiveDismisses || 0) >= 3 ? 2 : 1;
+        const minGapMs = policy.minIntervalMinutes * 60 * 1000 * backoffFactor;
+        if (s.lastProactiveChatTs && nowMs - s.lastProactiveChatTs < minGapMs) {
+          outcome = { allowed: false, reason: 'cooldown', rollbackToken: null };
+          return s;
+        }
+
+        const addedSlots = [slotKey, ...(Array.isArray(extraSlotKeys) ? extraSlotKeys : [])].filter(
+          (k) => k && !prevSlots.includes(k)
+        );
+        const mergedSlots = [...prevSlots, ...addedSlots];
+
+        let nextDecisionDates = s.decisionSentDates || {};
+        const prevDecisionTs = decisionCooldownKey ? nextDecisionDates[decisionCooldownKey] : undefined;
+        if (decisionCooldownKey) {
+          const entries = Object.entries({ ...nextDecisionDates, [decisionCooldownKey]: nowMs })
+            .sort((a, b) => Number(b[1]) - Number(a[1]))
+            .slice(0, 30);
+          nextDecisionDates = Object.fromEntries(entries);
+        }
+
+        const rollbackToken = {
+          today,
+          isIntel,
+          prevLastProactiveChatTs: s.lastProactiveChatTs,
+          addedSlots,
+          decisionCooldownKey,
+          prevDecisionTs,
+        };
+
+        const next = {
+          ...s,
+          proactiveChatDate: today,
+          proactiveChatCountToday: prevCount + 1,
+          intelChatDate: isIntel ? today : sameIntel ? s.intelChatDate : today,
+          intelChatCountToday: isIntel ? prevIntelCount + 1 : prevIntelCount,
+          decisionSentDates: nextDecisionDates,
+          lastProactiveChatTs: nowMs,
+          sentSlotsDate: today,
+          sentSlotsToday: mergedSlots,
+        };
+        savePrefs(next);
+        outcome = { allowed: true, reason: 'ok', rollbackToken };
+        return next;
+      });
+
+      return outcome;
+    },
+
+    /**
+     * 当原子占坑后底层写入因去重跳过（未产生真实消息）时，精确回退刚才占用的 1 个名额
+     */
+    rollbackConsumedQuota: (token) => {
+      if (!token || !token.today) return;
+      set((s) => {
+        if (s.proactiveChatDate !== token.today) return s;
+        const nextCount = Math.max(0, (Number(s.proactiveChatCountToday) || 0) - 1);
+        const nextIntelCount =
+          token.isIntel && s.intelChatDate === token.today
+            ? Math.max(0, (Number(s.intelChatCountToday) || 0) - 1)
+            : s.intelChatCountToday;
+        const addedSet = new Set(token.addedSlots || []);
+        const nextSlots =
+          s.sentSlotsDate === token.today && Array.isArray(s.sentSlotsToday)
+            ? s.sentSlotsToday.filter((k) => !addedSet.has(k))
+            : s.sentSlotsToday;
+        let nextDecisionDates = s.decisionSentDates || {};
+        if (token.decisionCooldownKey) {
+          nextDecisionDates = { ...nextDecisionDates };
+          if (token.prevDecisionTs === undefined) {
+            delete nextDecisionDates[token.decisionCooldownKey];
+          } else {
+            nextDecisionDates[token.decisionCooldownKey] = token.prevDecisionTs;
+          }
+        }
+        const next = {
+          ...s,
+          proactiveChatCountToday: nextCount,
+          intelChatCountToday: nextIntelCount,
+          lastProactiveChatTs: token.prevLastProactiveChatTs ?? s.lastProactiveChatTs,
+          sentSlotsToday: nextSlots,
+          decisionSentDates: nextDecisionDates,
+        };
+        savePrefs(next);
+        return next;
+      });
+    },
+
+    /**
+     * 合并 Android 原生 SesameWatchdogWorker 在后台消耗的当日主动额度，确保双端共享同一把硬上限总闸
+     */
+    reconcileNativeQuotaUsage: ({
+      quotaDate = '',
+      usedDelta = 0,
+      intelUsedDelta = 0,
+      lastDeliveredTs = 0,
+      nowMs = Date.now(),
+    } = {}) => {
+      const today = todayKeyFromMs(nowMs);
+      const delta = Math.max(0, Math.round(Number(usedDelta) || 0));
+      const intelDelta = Math.max(0, Math.round(Number(intelUsedDelta) || 0));
+      const ts = Number(lastDeliveredTs) || 0;
+      if (quotaDate !== today || (delta <= 0 && intelDelta <= 0 && ts <= 0)) return false;
+
+      set((s) => {
+        const sameChat = s.proactiveChatDate === today;
+        const prevCount = sameChat ? Number(s.proactiveChatCountToday) || 0 : 0;
+        const sameIntel = s.intelChatDate === today;
+        const prevIntel = sameIntel ? Number(s.intelChatCountToday) || 0 : 0;
+        const sameNotif = s.notifiedDate === today;
+        const prevNotif = sameNotif ? Number(s.notifiedTodayCount) || 0 : 0;
+
+        const next = {
+          ...s,
+          proactiveChatDate: today,
+          proactiveChatCountToday: prevCount + delta,
+          intelChatDate: today,
+          intelChatCountToday: prevIntel + intelDelta,
+          notifiedDate: today,
+          notifiedTodayCount: prevNotif + delta,
+          lastProactiveChatTs: Math.max(Number(s.lastProactiveChatTs) || 0, ts),
+        };
+        savePrefs(next);
+        return next;
+      });
+      return true;
+    },
+
     markProactiveChatDelivered: (slotKey = '', nowMs = Date.now(), options = {}) => {
       const today = todayKeyFromMs(nowMs);
       const isIntel = options?.channel === 'intel' || String(slotKey || '').startsWith('intel:');
@@ -722,6 +990,7 @@ const useProactiveStore = create((set, get) => {
         isP0Macro = false,
         isOffHours = false,
         allowOffHours = false,
+        forDeliveredChat = false,
         nowMs = Date.now(),
       } = {}
     ) => {
@@ -738,6 +1007,20 @@ const useProactiveStore = create((set, get) => {
       const today = todayKeyFromMs(nowMs);
       const keys = s.notifiedDate === today ? s.notifiedKeysToday : [];
       if (triggerKey && keys.includes(triggerKey)) return false;
+
+      // 硬底线：独立通知通道绝不可在每日主动上限已满时继续穿透推送
+      const chatUsedToday =
+        s.proactiveChatDate === today ? Number(s.proactiveChatCountToday) || 0 : 0;
+      if (forDeliveredChat) {
+        if (chatUsedToday > policy.maxDailyChatMessages) return false;
+      } else {
+        if (chatUsedToday >= policy.maxDailyChatMessages) return false;
+        const backoffFactor = (s.consecutiveDismisses || 0) >= 3 ? 2 : 1;
+        const minGapMs = policy.minIntervalMinutes * 60 * 1000 * backoffFactor;
+        if (s.lastProactiveChatTs && nowMs - s.lastProactiveChatTs < minGapMs) {
+          return false;
+        }
+      }
 
       // 硬底线：夜间免打扰时段内（如 22:30-08:00），无论 P0 或法定公告一律不推通知
       const inQuiet = isWithinQuietHours({

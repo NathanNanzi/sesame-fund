@@ -203,16 +203,64 @@ public class SesameLiveActivityPlugin extends Plugin {
     public void syncWatchdog(PluginCall call) {
         Context ctx = getContext();
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        boolean intelEnabled = Boolean.TRUE.equals(call.getBoolean("intelEnabled", enabled));
+        int dailyChatLimit = call.getInt("dailyChatLimit", enabled ? 6 : 0);
+        int intelSubQuota = call.getInt("intelSubQuota", -1);
+        int minIntervalMinutes = call.getInt("minIntervalMinutes", 35);
+        boolean quietHoursEnabled = Boolean.TRUE.equals(call.getBoolean("quietHoursEnabled", true));
+        String quietHoursStart = call.getString("quietHoursStart", "22:30");
+        String quietHoursEnd = call.getString("quietHoursEnd", "08:00");
+        String quotaDate = call.getString("quotaDate", "");
+        int usedToday = call.getInt("usedToday", 0);
+        int intelUsedToday = call.getInt("intelUsedToday", 0);
+        Long lastDeliveredTsObj = call.getLong("lastDeliveredTs", 0L);
+        long lastDeliveredTs = lastDeliveredTsObj != null ? lastDeliveredTsObj : 0L;
         int interval = call.getInt("intervalMinutes", 15);
         try {
-            SesameWatchdogWorker.schedulePeriodic(ctx, enabled, interval);
+            SesameWatchdogWorker.syncPolicyAndQuota(
+                ctx,
+                enabled,
+                intelEnabled,
+                dailyChatLimit,
+                intelSubQuota,
+                minIntervalMinutes,
+                quietHoursEnabled,
+                quietHoursStart,
+                quietHoursEnd,
+                quotaDate,
+                usedToday,
+                intelUsedToday,
+                lastDeliveredTs,
+                interval
+            );
             JSObject ret = new JSObject();
             ret.put("ok", true);
-            ret.put("enabled", enabled);
+            ret.put("enabled", SesameWatchdogWorker.isEnabled(ctx));
             call.resolve(ret);
         } catch (Throwable err) {
             JSObject ret = new JSObject();
             ret.put("ok", false);
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void consumeWatchdogQuotaDelta(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            org.json.JSONObject delta = SesameWatchdogWorker.consumeNativeQuotaDelta(ctx);
+            JSObject ret = new JSObject();
+            ret.put("quotaDate", delta.optString("quotaDate", ""));
+            ret.put("usedDelta", delta.optInt("usedDelta", 0));
+            ret.put("intelUsedDelta", delta.optInt("intelUsedDelta", 0));
+            ret.put("lastDeliveredTs", delta.optLong("lastDeliveredTs", 0L));
+            call.resolve(ret);
+        } catch (Throwable err) {
+            JSObject ret = new JSObject();
+            ret.put("quotaDate", "");
+            ret.put("usedDelta", 0);
+            ret.put("intelUsedDelta", 0);
+            ret.put("lastDeliveredTs", 0L);
             call.resolve(ret);
         }
     }
