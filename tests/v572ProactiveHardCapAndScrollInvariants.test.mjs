@@ -20,6 +20,8 @@ const {
   withProactivePatrolLock,
 } = await import('../src/store/useProactiveStore.js');
 const { default: useChatStore } = await import('../src/store/useChatStore.js');
+const { deriveSesameAvatarState } = await import('../src/store/useSesameStore.js');
+const { evaluateScheduledCheckIns } = await import('../src/services/proactiveAgentEngine.js');
 const {
   captureTabScrollAnchor,
   isScrollerNearBottom,
@@ -397,4 +399,65 @@ test('v5.7.2 不变量 5（跨 Tab 切换防 onScroll 覆写归零 + 芝麻聊�
   assert.match(advSrc, /ResizeObserver/);
   assert.match(advSrc, /pendingBottomOnActivateRef/);
   assert.match(advSrc, /prevSessionIdRef/);
+});
+
+test('v5.7.2 不变量 6（周末/凌晨零误报 + 顶栏状态与时间锚点 + 设置页免打扰时间选择器防溢出）', () => {
+  const holdings = [{ code: '005827', name: '易方达蓝筹', todayChangePct: 1.2, todayProfit: 120 }];
+  const highTier = {
+    id: 'companion',
+    maxDailyChatMessages: 15,
+    minIntervalMinutes: 18,
+    allowedSlots: ['morning_open', 'noon_review', 'decision_window', 'post_close'],
+  };
+
+  // 周六凌晨 00:31、周六早 09:35、周日 09:35、工作日凌晨 00:31 均绝不可产出早盘前瞻
+  const forbiddenTimes = [
+    cnMs('2026-12-12T00:31:00+08:00'), // 周六凌晨 00:31（用户截图时刻）
+    cnMs('2026-12-12T09:35:00+08:00'), // 周六 09:35
+    cnMs('2026-12-13T09:35:00+08:00'), // 周日 09:35
+    cnMs('2026-12-11T00:31:00+08:00'), // 周五凌晨 00:31
+  ];
+  for (const ts of forbiddenTimes) {
+    const res = evaluateScheduledCheckIns({ nowMs: ts, tier: highTier, holdings });
+    assert.equal(res, null, `非交易日或凌晨 ${new Date(ts).toISOString()} 严禁触发早盘前瞻`);
+  }
+
+  // 猫头状态文案在夜间免打扰 / 周末 / 休市下不得误显「盯盘中」
+  const quietAvatar = deriveSesameAvatarState({
+    hasApiKey: true,
+    isQuietHours: true,
+    isWeekday: false,
+    isTradingSession: false,
+  });
+  assert.equal(quietAvatar.statusText, '在线 · 夜间免打扰');
+
+  const weekendAvatar = deriveSesameAvatarState({
+    hasApiKey: true,
+    isQuietHours: false,
+    isWeekday: false,
+    isTradingSession: false,
+  });
+  assert.equal(weekendAvatar.statusText, '在线 · 周末复盘');
+
+  const offHoursAvatar = deriveSesameAvatarState({
+    hasApiKey: true,
+    isQuietHours: false,
+    isWeekday: true,
+    isTradingSession: false,
+  });
+  assert.equal(offHoursAvatar.statusText, '在线 · 休市待命');
+
+  // 聊天消息必须展示日期分割条与精确时间戳，避免旧消息被误认成刚发送
+  const advSrc = fs.readFileSync(path.join(ROOT, 'src/components/advisor/AdvisorView.jsx'), 'utf8');
+  assert.match(advSrc, /advisor-date-divider/);
+  assert.match(advSrc, /advisor-bubble-time/);
+
+  // 设置页「夜间免打扰时段」时间选择器必须用等分网格 + 不换行标签 + 防横向溢出
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'src/styles/apple-stocks.css'), 'utf8');
+  assert.match(
+    cssSrc,
+    /\.proactive-time-row\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/
+  );
+  assert.match(cssSrc, /\.proactive-time-field\s*>\s*span\s*\{[\s\S]*?white-space:\s*nowrap/);
+  assert.match(cssSrc, /\.proactive-time-field input\[type="time"\][\s\S]*?max-width:\s*100%/);
 });

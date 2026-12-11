@@ -50,15 +50,18 @@ export function isPlanScheduledOnDate(plan, nowInput = new Date()) {
 }
 
 /**
- * 获取中国标准时间（UTC+8）组件，便于在任意时区准确判断 A 股交易日与 15:00 截点
+ * 获取中国标准时间（UTC+8）组件，不依赖宿主机本地时区与夏令时，确保在任意设备准确判断 A 股交易日与 15:00 截点
  */
 export function getChinaClock(nowInput = new Date()) {
-  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  const cn = new Date(utcMs + 8 * 3600000);
-  const day = cn.getDay(); // 0=Sun .. 6=Sat
-  const hour = cn.getHours();
-  const minute = cn.getMinutes();
+  const rawMs = nowInput instanceof Date ? nowInput.getTime() : Number(nowInput);
+  const safeMs = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const cn = new Date(safeMs + 8 * 3600000);
+  const year = cn.getUTCFullYear();
+  const month = cn.getUTCMonth() + 1;
+  const date = cn.getUTCDate();
+  const day = cn.getUTCDay(); // 0=Sun .. 6=Sat
+  const hour = cn.getUTCHours();
+  const minute = cn.getUTCMinutes();
   const totalMinutes = hour * 60 + minute;
   const isWeekday = day >= 1 && day <= 5;
   const isTradingSession = isWeekday && totalMinutes >= 9 * 60 + 25 && totalMinutes < 15 * 60;
@@ -66,7 +69,7 @@ export function getChinaClock(nowInput = new Date()) {
   const minutesToCutoff = isWeekday && totalMinutes < 15 * 60 ? 15 * 60 - totalMinutes : 0;
   const isWeeklyReviewTime =
     (day === 5 && totalMinutes >= 15 * 60 + 15) || day === 6 || day === 0;
-  const dateStr = `${cn.getFullYear()}-${String(cn.getMonth() + 1).padStart(2, '0')}-${String(cn.getDate()).padStart(2, '0')}`;
+  const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(date).padStart(2, '0')}`;
 
   return {
     day,
@@ -620,7 +623,7 @@ export function evaluateProactiveInsights({
 }
 
 const CHECKIN_SLOTS = [
-  { id: 'morning_open', startMin: 550, endMin: 585, label: '早盘前瞻' }, // 09:10 - 09:45
+  { id: 'morning_open', startMin: 565, endMin: 590, label: '早盘前瞻' }, // 09:25 - 09:50
   { id: 'mid_morning', startMin: 630, endMin: 675, label: '早盘异动快评' }, // 10:30 - 11:15
   { id: 'noon_review', startMin: 695, endMin: 745, label: '午间休盘速报' }, // 11:35 - 12:25
   { id: 'afternoon_open', startMin: 790, endMin: 830, label: '午盘观察' }, // 13:10 - 13:50
@@ -1191,6 +1194,8 @@ export function evaluateScheduledCheckIns({
 
   const clock = getChinaClock(nowMs);
   if (!clock.isWeekday) return null;
+  // 夜间/凌晨兜底铁闸（22:30 - 08:00 绝不产出任何主动陪伴打卡）
+  if (clock.totalMinutes >= 22 * 60 + 30 || clock.totalMinutes < 8 * 60) return null;
 
   const safePct = (val) => {
     const n = Number(val);
@@ -1253,7 +1258,8 @@ export function evaluateScheduledCheckIns({
 
     let content = '';
     if (slot.id === 'morning_open') {
-      content = `早安！新交易日开盘了，当前跟踪 ${holdingCount} 只持仓。今天重点盯紧 15:00 前的节奏，有大波动我会第一时间叫你。`;
+      const openPhrase = mins < 9 * 60 + 30 ? '即将开盘（09:30）' : '新交易日已开盘';
+      content = `早安！${openPhrase}，当前跟踪 ${holdingCount} 只持仓。今天重点盯紧 15:00 前的节奏，有大波动我会第一时间叫你。`;
     } else if (slot.id === 'mid_morning') {
       content = `早盘过半，组合盘中预估 ${pnlText}，${moverText}。上午波动往往情绪偏重，先看戏不急着下手。`;
     } else if (slot.id === 'noon_review') {

@@ -130,6 +130,9 @@ export function deriveSesameAvatarState({
   actingUntilTs = 0,
   nowTs = Date.now(),
   hasApiKey = true,
+  isQuietHours = false,
+  isTradingSession = null,
+  isWeekday = null,
 } = {}) {
   const tool = String(activeToolName || '').trim();
 
@@ -179,10 +182,42 @@ export function deriveSesameAvatarState({
     };
   }
 
+  if (!hasApiKey) {
+    return {
+      state: 'idle',
+      tone: 'standby',
+      statusText: '待机 · 本机引擎',
+    };
+  }
+
+  if (isQuietHours) {
+    return {
+      state: 'idle',
+      tone: 'standby',
+      statusText: '在线 · 夜间免打扰',
+    };
+  }
+
+  if (isWeekday === false) {
+    return {
+      state: 'idle',
+      tone: 'online',
+      statusText: '在线 · 周末复盘',
+    };
+  }
+
+  if (isTradingSession === false) {
+    return {
+      state: 'idle',
+      tone: 'online',
+      statusText: '在线 · 休市待命',
+    };
+  }
+
   return {
     state: 'idle',
-    tone: hasApiKey ? 'online' : 'standby',
-    statusText: hasApiKey ? '在线 · 盯盘中' : '待机 · 本机引擎',
+    tone: 'online',
+    statusText: '在线 · 盯盘中',
   };
 }
 

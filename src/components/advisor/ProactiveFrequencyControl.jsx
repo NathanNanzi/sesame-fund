@@ -122,9 +122,10 @@ export default function ProactiveFrequencyControl({ onNotify }) {
         {proactive.quietHoursEnabled && (
           <div className="proactive-time-row">
             <label className="proactive-time-field">
-              <span>开始</span>
+              <span>开始时间</span>
               <input
                 type="time"
+                aria-label="免打扰开始时间"
                 value={proactive.quietHoursStart || '22:30'}
                 onChange={(e) =>
                   proactive.updateProactiveSettings({ quietHoursStart: e.target.value })
@@ -133,9 +134,10 @@ export default function ProactiveFrequencyControl({ onNotify }) {
             </label>
             <span className="proactive-time-sep">至</span>
             <label className="proactive-time-field">
-              <span>结束</span>
+              <span>结束时间</span>
               <input
                 type="time"
+                aria-label="免打扰结束时间"
                 value={proactive.quietHoursEnd || '08:00'}
                 onChange={(e) =>
                   proactive.updateProactiveSettings({ quietHoursEnd: e.target.value })

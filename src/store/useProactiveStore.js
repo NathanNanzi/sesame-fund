@@ -64,10 +64,10 @@ export function isWithinQuietHours({
   const endMin = parseHHMM(end, 8 * 60);
   if (startMin === endMin) return false;
 
-  const d = new Date(nowMs);
-  const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
-  const cn = new Date(utcMs + 8 * 3600000);
-  const curMin = cn.getHours() * 60 + cn.getMinutes();
+  const rawMs = nowMs instanceof Date ? nowMs.getTime() : Number(nowMs);
+  const safeMs = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const cn = new Date(safeMs + 8 * 3600000);
+  const curMin = cn.getUTCHours() * 60 + cn.getUTCMinutes();
 
   if (startMin > endMin) {
     // 跨午夜：例如 22:30 -> 08:00
@@ -233,10 +233,10 @@ const DEFAULT_PREFS = {
 };
 
 export function todayKeyFromMs(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
-  const cn = new Date(utcMs + 8 * 3600000);
-  return `${cn.getFullYear()}-${String(cn.getMonth() + 1).padStart(2, '0')}-${String(cn.getDate()).padStart(2, '0')}`;
+  const rawMs = nowMs instanceof Date ? nowMs.getTime() : Number(nowMs);
+  const safeMs = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const cn = new Date(safeMs + 8 * 3600000);
+  return `${cn.getUTCFullYear()}-${String(cn.getUTCMonth() + 1).padStart(2, '0')}-${String(cn.getUTCDate()).padStart(2, '0')}`;
 }
 
 /**

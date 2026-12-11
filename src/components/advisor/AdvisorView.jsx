@@ -49,7 +49,7 @@ import useFundStore from '../../store/useFundStore';
 import useTradeStore from '../../store/useTradeStore';
 import useStrategyStore from '../../store/useStrategyStore';
 import useChatStore from '../../store/useChatStore';
-import useProactiveStore from '../../store/useProactiveStore';
+import useProactiveStore, { isWithinQuietHours } from '../../store/useProactiveStore';
 import useSesameStore, {
   ACTING_TOOL_NAMES,
   deriveSesameAvatarState,
@@ -57,7 +57,7 @@ import useSesameStore, {
 import { getPersonaById } from '../../config/advisorPersonas';
 import { getProviderById } from '../../config/aiProviders';
 import { isLLMConfigured, streamAdvisorChat } from '../../services/aiService';
-import { evaluateProactiveInsights } from '../../services/proactiveAgentEngine';
+import { evaluateProactiveInsights, getChinaClock } from '../../services/proactiveAgentEngine';
 import { runPrimaryIntelPatrol } from '../../services/proactiveIntelRunner';
 import { parseRichMarkdown, parseInlineTokens } from '../../utils/richMarkdownParser';
 import { fetchQuantAdjustedHistory } from '../../services/quantHistoryService';
@@ -105,6 +105,47 @@ const QUICK_TONE_MAP = {
   strategies: 'indigo',
   intel: 'indigo',
 };
+
+const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function formatCnDateDivider(ts, nowMs = Date.now()) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const cn = new Date(n + 8 * 3600000);
+  const nowCn = new Date(nowMs + 8 * 3600000);
+  const y = cn.getUTCFullYear();
+  const m = cn.getUTCMonth() + 1;
+  const d = cn.getUTCDate();
+  const w = WEEKDAY_CN[cn.getUTCDay()] || '';
+  const isToday =
+    y === nowCn.getUTCFullYear() &&
+    m === nowCn.getUTCMonth() + 1 &&
+    d === nowCn.getUTCDate();
+  if (isToday) return `今天 · ${m}月${d}日 ${w}`;
+  return `${m}月${d}日 ${w}`;
+}
+
+function formatCnMsgTime(ts, nowMs = Date.now()) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const cn = new Date(n + 8 * 3600000);
+  const nowCn = new Date(nowMs + 8 * 3600000);
+  const hh = String(cn.getUTCHours()).padStart(2, '0');
+  const mm = String(cn.getUTCMinutes()).padStart(2, '0');
+  const sameDay =
+    cn.getUTCFullYear() === nowCn.getUTCFullYear() &&
+    cn.getUTCMonth() === nowCn.getUTCMonth() &&
+    cn.getUTCDate() === nowCn.getUTCDate();
+  if (sameDay) return `${hh}:${mm}`;
+  return `${cn.getUTCMonth() + 1}月${cn.getUTCDate()}日 ${hh}:${mm}`;
+}
+
+function getCnDayKey(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const cn = new Date(n + 8 * 3600000);
+  return `${cn.getUTCFullYear()}-${cn.getUTCMonth() + 1}-${cn.getUTCDate()}`;
+}
 
 /** 客户端轻量压缩用户上传的聊天图片（长边 <= 1280px, JPEG 0.82），兼顾识字清晰度与上传速度 */
 function compressChatImageFile(file) {
@@ -670,20 +711,41 @@ function AdvisorView({
     return () => clearTimeout(t);
   }, [actingUntilTs]);
 
-  const sesameAvatarState = useMemo(
-    () =>
-      deriveSesameAvatarState({
-        streaming,
-        scanningIntel,
-        activeToolName,
-        reasoningChars: liveReasoningChars,
-        actingUntilTs,
-        nowTs: Date.now(),
-        hasApiKey,
-      }),
+  const sesameAvatarState = useMemo(() => {
+    const nowTs = idleNowMs || Date.now();
+    const clock = getChinaClock(nowTs);
+    const inQuiet = isWithinQuietHours({
+      nowMs: nowTs,
+      enabled: proactivePrefs.quietHoursEnabled,
+      start: proactivePrefs.quietHoursStart,
+      end: proactivePrefs.quietHoursEnd,
+    });
+    return deriveSesameAvatarState({
+      streaming,
+      scanningIntel,
+      activeToolName,
+      reasoningChars: liveReasoningChars,
+      actingUntilTs,
+      nowTs,
+      hasApiKey,
+      isQuietHours: inQuiet,
+      isTradingSession: clock.isTradingSession,
+      isWeekday: clock.isWeekday,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [streaming, scanningIntel, activeToolName, liveReasoningChars, actingUntilTs, clockTick, hasApiKey]
-  );
+  }, [
+    streaming,
+    scanningIntel,
+    activeToolName,
+    liveReasoningChars,
+    actingUntilTs,
+    clockTick,
+    idleNowMs,
+    hasApiKey,
+    proactivePrefs.quietHoursEnabled,
+    proactivePrefs.quietHoursStart,
+    proactivePrefs.quietHoursEnd,
+  ]);
 
   // 同步芝麻思考/回复中状态到底栏光感指示（思考/巡检期间亮起，回复结束自动淡出）
   useEffect(() => {
@@ -1693,13 +1755,22 @@ function AdvisorView({
       {/* 对话消息流 */}
       {!isZeroState && (
         <div ref={messagesListRef} className="advisor-messages-list">
-          {messages.map((msg) => {
+          {messages.map((msg, msgIndex) => {
             const isUser = msg.role === 'user';
+            const dayKey = getCnDayKey(msg.createdAt);
+            const prevDayKey = msgIndex > 0 ? getCnDayKey(messages[msgIndex - 1]?.createdAt) : '';
+            const showDateDivider = Boolean(dayKey && dayKey !== prevDayKey);
+            const msgTimeLabel = formatCnMsgTime(msg.createdAt, idleNowMs);
             return (
-              <div
-                key={msg.id}
-                className={`advisor-msg-row ${isUser ? 'is-user' : 'is-assistant'}`}
-              >
+              <div key={msg.id} className="advisor-msg-group">
+                {showDateDivider && (
+                  <div className="advisor-date-divider" role="separator">
+                    <span>{formatCnDateDivider(msg.createdAt, idleNowMs)}</span>
+                  </div>
+                )}
+                <div
+                  className={`advisor-msg-row ${isUser ? 'is-user' : 'is-assistant'}`}
+                >
                 <div className={`advisor-bubble ${isUser ? 'is-user' : 'is-assistant'}`}>
                   {!isUser && msg.toolTraces && msg.toolTraces.length > 0 && (
                     <div className="advisor-tool-traces">
@@ -1851,7 +1922,12 @@ function AdvisorView({
 
                   {!isUser && !msg.isPending && msg.content && (
                     <div className="advisor-bubble-foot">
-                      <span className="advisor-bubble-model">{msg.model || '芝麻'}</span>
+                      <span className="advisor-bubble-meta">
+                        <span className="advisor-bubble-model">{msg.model || '芝麻'}</span>
+                        {msgTimeLabel && (
+                          <span className="advisor-bubble-time num-tabular">{msgTimeLabel}</span>
+                        )}
+                      </span>
                       <button
                         type="button"
                         className="advisor-copy-btn"
@@ -1863,6 +1939,7 @@ function AdvisorView({
                     </div>
                   )}
                 </div>
+              </div>
               </div>
             );
           })}
