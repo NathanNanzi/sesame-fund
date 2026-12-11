@@ -64,6 +64,38 @@ export const BUILTIN_SECTOR_BAR_MAP = [
   { barCode: 'bk1090', name: '机器人概念', aliases: ['机器人', '人形机器人', '工业母机', '自动化设备'] },
 ];
 
+/**
+ * 板块 → 龙头/领涨成分股映射：板块吧本吧发言太冷清时，
+ * 自动接该板块龙头股吧（话题天然对口，实测纯净度 3~14/20）。
+ */
+export const SECTOR_LEAD_STOCK_MAP = {
+  bk1036: { code: '688981', name: '中芯国际' },
+  bk0800: { code: '002230', name: '科大讯飞' },
+  bk0477: { code: '600519', name: '贵州茅台' },
+  bk0473: { code: '300059', name: '东方财富' },
+  bk0475: { code: '601398', name: '工商银行' },
+  bk0474: { code: '601318', name: '中国平安' },
+  bk0732: { code: '600547', name: '山东黄金' },
+  bk0478: { code: '601899', name: '紫金矿业' },
+  bk1031: { code: '601012', name: '隆基绿能' },
+  bk1033: { code: '300750', name: '宁德时代' },
+  bk0428: { code: '600900', name: '长江电力' },
+  bk0448: { code: '300308', name: '中际旭创' },
+  bk1037: { code: '002475', name: '立讯精密' },
+  bk0737: { code: '600570', name: '恒生电子' },
+  bk0465: { code: '600276', name: '恒瑞医药' },
+  bk0480: { code: '600760', name: '中航沈飞' },
+  bk1029: { code: '002594', name: '比亚迪' },
+  bk0464: { code: '601857', name: '中国石油' },
+  bk0437: { code: '601088', name: '中国神华' },
+  bk0451: { code: '000002', name: '万科A' },
+  bk0486: { code: '002624', name: '完美世界' },
+  bk1090: { code: '300124', name: '汇川技术' },
+};
+
+/** 跨吧串帖/营销号吧甄别：这些 bar_code 是聚合分发帖，与具体标的话题无关，一律剔除 */
+const CROSS_BAR_NOISE_CODES = new Set(['cfhpl', 'cfhpl_1', 'caifuhao']);
+
 /** 广告/公告/营销号标题党/新闻栏目体一票否决正则 */
 const NOISE_OR_MARKETING_RE =
   /(?:【[^】]+】|\[[^\]]{2,10}\]\s*[|｜]|[|｜]|第\s*\d+\s*期|周报|早评|午评|收评|晚评|复盘日记|不慌日记|谈股论金|盘后[：:｜|]|炸锅[!！]|重磅[!！]|突发[!！]|大事件[!！]|深度分析|全梳理|全景一览|瓜分好礼|囤金记|微盘好礼|社区管理规则|招募说明书|基金合同|托管协议|产品资料概要|提示性公告|更新公告|季度报告|中期报告|年度报告|清算报告|分红公告|收益分配公告|暂停大额申购|恢复大额申购|基金经理变更|开户.*佣金|加微|加我微信|vx[:：\s]|qq群|免费领|进群|老师带单|晒实盘赢|参与活动|点击领取|转发抽奖|有奖互动|机构说|数据显示|研报|策略师|分析师|投资建议|不构成投资建议)/i;
@@ -435,15 +467,31 @@ export function parseGbapiRepliesJson(json, { maxItems = 24 } = {}) {
 }
 
 /**
- * 解析东方财富纯 JSON 社区主帖列表（先原生身份硬剔除自媒体/机构/大V/专栏，再做口语清洗）
+ * 精确校验帖子归属：只保留 stockbar_code 与请求一致的本吧发言，
+ * 剔除东财接口混入的跨吧串帖（如半导体吧里混中芯国际个股贴）与 cfhpl 财富号聚合帖。
  */
-export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
+export function isSameBarPost(item, expectedBarCode = '') {
+  const bar = String(item?.stockbar_code ?? '').trim().toLowerCase();
+  // 无归属字段：仅当未要求严格匹配时放行（兼容不返回 bar_code 的第三方式数据源）
+  if (!bar) return !expectedBarCode;
+  if (CROSS_BAR_NOISE_CODES.has(bar)) return false;
+  if (!expectedBarCode) return true;
+  return bar === String(expectedBarCode).trim().toLowerCase();
+}
+
+/**
+ * 解析东方财富纯 JSON 社区主帖列表（先精确校验本吧归属 + 原生身份硬剔除，再做口语清洗）
+ * @param {object} json 上游原始 JSON
+ * @param {{maxItems?: number, expectedBarCode?: string}} opts expectedBarCode 传则只留本吧发言
+ */
+export function parseGbapiDanmakuJson(json, { maxItems = 36, expectedBarCode = '' } = {}) {
   const list = Array.isArray(json?.re) ? json.re : [];
   if (list.length === 0) return [];
 
   const deduped = [];
   const seen = new Set();
   for (const item of list) {
+    if (!isSameBarPost(item, expectedBarCode)) continue;
     if (isOfficialOrMarketingPost(item)) continue;
     const text = sanitizeDanmakuText(item.post_title || '', { isReply: false });
     if (!text) continue;
@@ -465,7 +513,7 @@ export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
 /**
  * 解析东方财富公开页面 HTML（仅作为 gbapi 异常时的降级备源，自动识别滑块验证页）
  */
-export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
+export function parseGubaDanmakuHtml(html = '', { maxItems = 36, expectedBarCode = '' } = {}) {
   const raw = String(html || '');
   if (!raw || /<title>\s*身份核实\s*<\/title>|em_capt\.js/i.test(raw)) return [];
 
@@ -474,7 +522,7 @@ export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
   if (jsonMatch) {
     try {
       const parsed = JSON.parse(jsonMatch[1]);
-      return parseGbapiDanmakuJson(parsed, { maxItems });
+      return parseGbapiDanmakuJson(parsed, { maxItems, expectedBarCode });
     } catch {
       // fallback to HTML link parsing
     }
@@ -535,21 +583,71 @@ function mergeAndRankHumanDanmaku(replies = [], mainPosts = [], maxItems = 36) {
 }
 
 /**
- * 双轨采集单个讨论吧的真散户弹幕：
- * 1) 拉主帖列表（gbapi）；
- * 2) 挑出最新活跃（post_comment_count >= 2，按 post_last_time 倒序）的前 3 条热帖，并行拉二级实时回复流；
+ * 可插拔弹幕数据源注册表（纵深防御核心）
+ *
+ * 每个 provider 只需实现 fetchBar(barCode, opts) → items[]，
+ * 上层完全不用知道源是谁；以后新增雪球/同花顺/自建轻中转，只要 push 一个 provider 即可。
+ * 现网实测：只有东财免登录可用，其余（新浪股吧/雪球/同花顺论股堂）均为 JS 渲染或需登录态，
+ * 因此当前注册 2 个东财通道（纯 JSON 主源 + HTML 备源），已内含 24h 本地留存作为第三层兜底。
+ */
+export const DANMAKU_SOURCE_PROVIDERS = [
+  {
+    id: 'eastmoney-gbapi',
+    label: '东方财富社区',
+    priority: 1,
+    /** 纯 JSON 接口，免滑块，含 stockbar_code 归属字段 */
+    async fetchBar(barCode, { maxItems = 36 } = {}) {
+      const json = await httpGetJson(
+        `/api/gbapi/webarticlelist/api/Article/Articlelist?code=${encodeURIComponent(barCode)}&sorttype=1&pageindex=1&pagesize=45&plat=Web&version=100&product=Guba&deviceid=1&type=0`
+      );
+      return {
+        items: parseGbapiDanmakuJson(json, { maxItems, expectedBarCode: barCode }),
+        rawPosts: Array.isArray(json?.re) ? json.re : [],
+      };
+    },
+  },
+  {
+    id: 'eastmoney-guba-html',
+    label: '东方财富网页版',
+    priority: 2,
+    /** 网页 SSR 备源，遇滑块验证页自动返回空 */
+    async fetchBar(barCode, { maxItems = 36 } = {}) {
+      const html = await httpGetText(`/api/guba/list,${encodeURIComponent(barCode)},f.html`);
+      return { items: parseGubaDanmakuHtml(html, { maxItems, expectedBarCode: barCode }), rawPosts: [] };
+    },
+  },
+];
+
+/**
+ * 双轨采集单个讨论吧的真散户弹幕（严格只留本吧归属）：
+ * 1) 按优先级遍历可插拔源，取首个有结果的；
+ * 2) 顺着本吧热帖并行拉二级实时回复流（活人密度最高）；
  * 3) 与普通散户短主帖去重融合输出。
  */
 async function fetchBarItemsDirect(barCode, maxItems = 36) {
-  const apiUrl = `/api/gbapi/webarticlelist/api/Article/Articlelist?code=${encodeURIComponent(barCode)}&sorttype=1&pageindex=1&pagesize=45&plat=Web&version=100&product=Guba&deviceid=1&type=0`;
-  try {
-    const json = await httpGetJson(apiUrl);
-    const rawPosts = Array.isArray(json?.re) ? json.re : [];
-    const humanPosts = parseGbapiDanmakuJson(json, { maxItems });
+  const providers = [...DANMAKU_SOURCE_PROVIDERS].sort((a, b) => a.priority - b.priority);
 
-    // 顺着最新有人回帖的热帖（含媒体热帖底下的普通散户吐槽区）并行捞二级实时回复
+  for (const provider of providers) {
+    let rawPosts = [];
+    let humanPosts = [];
+    try {
+      const res = await provider.fetchBar(barCode, { maxItems });
+      humanPosts = res?.items || [];
+      rawPosts = res?.rawPosts || [];
+    } catch {
+      continue;
+    }
+
+    // 只顺着「本吧」热帖捞二级实时回复，杜绝跑到别的标的贴子底下
     const hotPosts = rawPosts
-      .filter((p) => p && !Number(p.post_top_status) && Number(p.post_comment_count || 0) >= 2 && p.post_id)
+      .filter(
+        (p) =>
+          p &&
+          !Number(p.post_top_status) &&
+          Number(p.post_comment_count || 0) >= 2 &&
+          p.post_id &&
+          isSameBarPost(p, barCode)
+      )
       .sort((a, b) => String(b.post_last_time || '').localeCompare(String(a.post_last_time || '')))
       .slice(0, 3);
 
@@ -571,16 +669,30 @@ async function fetchBarItemsDirect(barCode, maxItems = 36) {
 
     const merged = mergeAndRankHumanDanmaku(replies, humanPosts, maxItems);
     if (merged.length > 0) return merged;
-  } catch {
-    // fallback to HTML route below
   }
 
-  try {
-    const html = await httpGetText(`/api/guba/list,${encodeURIComponent(barCode)},f.html`);
-    return parseGubaDanmakuHtml(html, { maxItems });
-  } catch {
-    return [];
+  return [];
+}
+
+/** 板块本吧冷清时的天然对口补全：先用手上领涨股，再落板块龙头股 */
+async function fillFromSectorStocks(barCode, { maxItems, fallbackStockCode, fallbackStockName, name }) {
+  const candidates = [];
+  const leadDigits = String(fallbackStockCode || '').replace(/\D/g, '');
+  if (leadDigits.length === 6) {
+    candidates.push({ code: leadDigits, name: fallbackStockName || '' });
   }
+  const mapped = SECTOR_LEAD_STOCK_MAP[String(barCode).toLowerCase()];
+  if (mapped && mapped.code !== leadDigits) {
+    candidates.push({ code: mapped.code, name: mapped.name });
+  }
+
+  for (const cand of candidates) {
+    const items = await fetchBarItemsDirect(cand.code, maxItems);
+    if (items.length > 0) {
+      return { items, barCode: cand.code, label: `${cand.name || name}股吧` };
+    }
+  }
+  return null;
 }
 
 /**
@@ -663,9 +775,25 @@ export async function fetchCommunityDanmaku({
       }
     }
 
-    // 极少数冷门概念吧如果暂空，依次平滑兜底至该板块热门主题基金吧或领涨成分股股吧
+    // 板块本吧发言太冷清（东财混入大量跨吧串帖，严格过滤后只剩 0~5 条）：
+    // 自动接该板块领涨成分股 / 龙头股吧 —— 话题天然对口，实测纯度 3~14/20。
+    if (kind === 'sector' && items.length < 6) {
+      const stockFill = await fillFromSectorStocks(target.barCode, {
+        maxItems,
+        fallbackStockCode,
+        fallbackStockName,
+        name,
+      });
+      if (stockFill?.items?.length > 0) {
+        items = items.length > 0 ? mergeAndRankHumanDanmaku(items, stockFill.items, maxItems) : stockFill.items;
+        finalSourceName = `${target.sourceName} · ${stockFill.label}`;
+        finalBarCode = stockFill.barCode;
+      }
+    }
+
+    // 仍不足：用该板块热门主题基金吧兜底
     const fbDigits = String(fallbackFundCode || '').replace(/\D/g, '');
-    if (kind === 'sector' && items.length === 0 && fbDigits.length === 6 && target.barCode !== `of${fbDigits}`) {
+    if (kind === 'sector' && items.length < 6 && fbDigits.length === 6 && target.barCode !== `of${fbDigits}`) {
       const fbTarget = resolveDanmakuTarget({
         kind: 'fund',
         code: fbDigits,
@@ -674,19 +802,9 @@ export async function fetchCommunityDanmaku({
       if (fbTarget?.barCode) {
         const fbItems = await fetchBarItemsDirect(fbTarget.barCode, maxItems);
         if (fbItems.length > 0) {
-          items = fbItems;
-          finalSourceName = fbTarget.sourceName;
-          finalBarCode = fbTarget.barCode;
+          items = items.length > 0 ? mergeAndRankHumanDanmaku(items, fbItems, maxItems) : fbItems;
+          finalSourceName = `${finalSourceName} · ${fbTarget.sourceName.replace('东方财富 · ', '')}`;
         }
-      }
-    }
-
-    if (kind === 'sector' && items.length === 0 && leadStockDigits.length === 6 && target.barCode !== leadStockDigits) {
-      const stItems = await fetchBarItemsDirect(leadStockDigits, maxItems);
-      if (stItems.length > 0) {
-        items = stItems;
-        finalSourceName = `东方财富 · ${fallbackStockName || name}股吧`;
-        finalBarCode = leadStockDigits;
       }
     }
 

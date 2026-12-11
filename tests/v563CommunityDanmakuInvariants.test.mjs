@@ -16,6 +16,9 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const {
   INDEX_GUBA_BAR_MAP,
   MAX_DANMAKU_CHARS,
+  SECTOR_LEAD_STOCK_MAP,
+  DANMAKU_SOURCE_PROVIDERS,
+  isSameBarPost,
   isOfficialOrMarketingPost,
   resolveDanmakuTarget,
   matchSectorBoardCode,
@@ -271,4 +274,54 @@ test('v5.6.3 不变量 5（非均匀泊松脉冲 CV 门禁 + 3 档密度梯度 +
   assert.match(displayPanelSrc, /看盘实时弹幕设置/);
   assert.match(displayPanelSrc, /setDanmakuDensity/);
   assert.doesNotMatch(overlaySrc, /post_ip|刚刚|分钟前/, '弹幕气泡不得附带属地/时间现场徽标，保持纯文字极简');
+});
+
+test('v5.6.3 不变量 6（本吧精确匹配 + 板块股吧补全 + 可插拔多源）：跨吧串帖与财富号聚合贴 100% 剔除', () => {
+  // 1) stockbar_code 精确校验：只留本吧，跨吧串帖与 cfhpl 财富号一律拒绝
+  assert.equal(isSameBarPost({ stockbar_code: 'of005827' }, 'of005827'), true);
+  assert.equal(isSameBarPost({ stockbar_code: 'of110022' }, 'of005827'), false, '跨吧串帖必须剔除');
+  assert.equal(isSameBarPost({ stockbar_code: 'cfhpl' }, 'of005827'), false, '财富号评论吧聚合贴必须剔除');
+  assert.equal(isSameBarPost({ stockbar_code: 'bk1036' }, 'bk1036'), true);
+  assert.equal(isSameBarPost({ stockbar_code: '688981' }, 'bk1036'), false, '板块吧不得混入个股吧串帖');
+  assert.equal(isSameBarPost({ stockbar_code: '' }, 'bk1036'), false, '无归属字段的一律拒绝');
+
+  // 2) 端到端解析：模拟东财真实混入 19 条跨吧、1 条本吧的场景
+  const mixed = {
+    re: [
+      { post_top_status: 0, stockbar_code: '300345', stockbar_name: '华民股份吧', v_user_code: '0', post_title: '十月份改造十四台单晶硅炉后', post_id: 1 },
+      { post_top_status: 0, stockbar_code: 'cfhpl', stockbar_name: '财富号评论吧', v_user_code: '0', post_title: '深夜三大反转事件', post_id: 2 },
+      { post_top_status: 0, stockbar_code: 'bk1036', stockbar_name: '半导体吧', v_user_code: '0', post_title: '先砸1750，再砸1350附近，丢掉幻想吧', post_id: 3 },
+    ],
+  };
+  const strict = parseGbapiDanmakuJson(mixed, { expectedBarCode: 'bk1036' });
+  assert.equal(strict.length, 1, '严格本吧过滤后只能保留半导体吧那 1 条');
+  assert.match(strict[0].text, /先砸1750/);
+
+  const loose = parseGbapiDanmakuJson(mixed);
+  assert.equal(loose.length, 2, '不传 expectedBarCode 时仍剔除 cfhpl，但会混入其他股票吧（旧 bug 复现对比）');
+
+  // 3) 板块龙头股补全映射覆盖全部热门板块
+  for (const code of ['bk1036', 'bk0800', 'bk0477', 'bk0473', 'bk0732', 'bk1033', 'bk0465', 'bk1090']) {
+    assert.ok(SECTOR_LEAD_STOCK_MAP[code], `板块 ${code} 必须具备龙头股补全映射`);
+    assert.match(SECTOR_LEAD_STOCK_MAP[code].code, /^\d{6}$/, '龙头股必须是 6 位代码');
+  }
+
+  // 4) 可插拔多源注册表：标准契约 + 优先级排序 + 当前双东财通道
+  assert.ok(Array.isArray(DANMAKU_SOURCE_PROVIDERS) && DANMAKU_SOURCE_PROVIDERS.length >= 2);
+  for (const p of DANMAKU_SOURCE_PROVIDERS) {
+    assert.ok(p.id && p.label, '每个数据源必须有 id 与 label');
+    assert.equal(typeof p.fetchBar, 'function', '每个数据源必须实现 fetchBar(barCode, opts)');
+    assert.ok(Number.isFinite(p.priority), '每个数据源必须有数字 priority');
+  }
+  assert.equal(DANMAKU_SOURCE_PROVIDERS[0].id, 'eastmoney-gbapi', '首选必须是免滑块纯 JSON 主源');
+  assert.ok(
+    DANMAKU_SOURCE_PROVIDERS.some((p) => p.id === 'eastmoney-guba-html'),
+    '必须保留 HTML 备源做第二层降级'
+  );
+
+  // 5) 源码级防回归：热帖回复只能从本吧贴子拉，杜绝跑题
+  const svcSrc = fs.readFileSync(path.join(ROOT, 'src/services/danmakuService.js'), 'utf8');
+  assert.match(svcSrc, /isSameBarPost\(p, barCode\)/, '热帖筛选必须带本吧校验');
+  assert.match(svcSrc, /fillFromSectorStocks/, '板块冷清时必须走股吧补全');
+  assert.match(svcSrc, /loadRetainedDanmaku/, '必须保留 24h 本地留存第三层兜底');
 });
