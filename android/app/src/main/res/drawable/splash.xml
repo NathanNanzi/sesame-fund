@@ -7,5 +7,5 @@
         android:width="108dp"
         android:height="108dp"
         android:gravity="center"
-        android:drawable="@mipmap/ic_sesame_launcher" />
+        android:drawable="@mipmap/ic_sesame_fund" />
 </layer-list>

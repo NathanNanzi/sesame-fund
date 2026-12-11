@@ -5,36 +5,42 @@
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true"
-        android:icon="@mipmap/ic_sesame_launcher"
+        android:icon="@mipmap/ic_sesame_fund"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_sesame_launcher_round"
+        android:roundIcon="@mipmap/ic_sesame_fund_round"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- 保留 MainActivity 兼容外部通知/流体云隐式或显式拉起，同步绑定最新图标 -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:hardwareAccelerated="true"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
+            android:icon="@mipmap/ic_sesame_fund"
+            android:roundIcon="@mipmap/ic_sesame_fund_round"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true" />
 
-        <!-- 全新桌面启动入口与图标资源名：彻底击穿 ColorOS 等系统桌面按旧 MainActivity ComponentName 持久化的历史图标缓存 -->
-        <activity-alias
-            android:name=".SesameLauncherActivity"
-            android:targetActivity=".MainActivity"
-            android:enabled="true"
-            android:exported="true"
+        <!-- 全新真实桌面启动入口 SesameFundActivity + 全新 ic_sesame_fund 资源：
+             彻底击穿 ColorOS 桌面图标缓存与安装器预览缓存 -->
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:hardwareAccelerated="true"
+            android:name=".SesameFundActivity"
             android:label="@string/title_activity_main"
-            android:icon="@mipmap/ic_sesame_launcher"
-            android:roundIcon="@mipmap/ic_sesame_launcher_round">
+            android:icon="@mipmap/ic_sesame_fund"
+            android:roundIcon="@mipmap/ic_sesame_fund_round"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <!-- 芝麻后台任务与盘中常驻保活 + Android 16 Live Updates / OPPO 流体云实时胶囊服务 -->
         <service

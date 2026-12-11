@@ -102,35 +102,47 @@ function parsePngMetaAndSamplePurple(buf) {
   return { width, height, purpleOrDeepBlueCount, totalPixels };
 }
 
-test('Android 图标不变量 1：Manifest 使用全新 SesameLauncherActivity 入口与 ic_sesame_launcher 资源名，彻底规避旧桌面缓存', () => {
+test('Android 图标不变量 1：Manifest 使用全新真实 SesameFundActivity 入口与 ic_sesame_fund 资源名，彻底击穿 ColorOS 桌面缓存', () => {
   const manifest = fs.readFileSync(MANIFEST_PATH, 'utf8');
+  const gradle = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.match(manifest, /android:icon="@mipmap\/ic_sesame_launcher"/);
-  assert.match(manifest, /android:roundIcon="@mipmap\/ic_sesame_launcher_round"/);
+  assert.match(manifest, /android:icon="@mipmap\/ic_sesame_fund"/);
+  assert.match(manifest, /android:roundIcon="@mipmap\/ic_sesame_fund_round"/);
 
-  // MainActivity 必须存在且 exported=true，但不再直接挂载 LAUNCHER intent-filter
-  const mainActivityMatch = manifest.match(/<activity\b[^>]*android:name="\.MainActivity"[^>]*(\/>|>[\s\S]*?<\/activity>)/);
+  // MainActivity 保留 exported=true 兼容显式拉起，但不再挂 LAUNCHER
+  const mainActivityMatch = manifest.match(/<activity\b(?:(?!<\/activity>|\/>)[\s\S])*?android:name="\.MainActivity"(?:(?!<\/activity>|\/>)[\s\S])*?(?:\/>|<\/activity>)/);
   assert.ok(mainActivityMatch, 'Manifest 必须保留 .MainActivity');
   assert.ok(mainActivityMatch[0].includes('android:exported="true"'));
   assert.ok(
     !mainActivityMatch[0].includes('android.intent.category.LAUNCHER'),
-    'MainActivity 不得再直接挂 LAUNCHER，必须由全新 activity-alias 承接以击穿 ColorOS 桌面缓存'
+    'MainActivity 不得再直接挂 LAUNCHER'
   );
 
-  // 必须存在启用的 SesameLauncherActivity alias 指向新图标与 MainActivity
-  const aliasMatch = manifest.match(/<activity-alias\b[^>]*android:name="\.SesameLauncherActivity"[\s\S]*?<\/activity-alias>/);
-  assert.ok(aliasMatch, 'Manifest 必须声明 .SesameLauncherActivity alias');
-  assert.ok(aliasMatch[0].includes('android:targetActivity=".MainActivity"'));
-  assert.ok(aliasMatch[0].includes('android:enabled="true"'));
-  assert.ok(aliasMatch[0].includes('android:exported="true"'));
-  assert.ok(aliasMatch[0].includes('android:icon="@mipmap/ic_sesame_launcher"'));
-  assert.ok(aliasMatch[0].includes('android:roundIcon="@mipmap/ic_sesame_launcher_round"'));
-  assert.ok(aliasMatch[0].includes('android.intent.action.MAIN'));
-  assert.ok(aliasMatch[0].includes('android.intent.category.LAUNCHER'));
+  // 全新真实 SesameFundActivity 直接承载 MAIN + LAUNCHER 并绑定全新 ic_sesame_fund 资源
+  const launcherMatch = manifest.match(/<activity\b[^>]*android:name="\.SesameFundActivity"[\s\S]*?<\/activity>/);
+  assert.ok(launcherMatch, 'Manifest 必须声明真实入口 .SesameFundActivity');
+  assert.ok(launcherMatch[0].includes('android:exported="true"'));
+  assert.ok(launcherMatch[0].includes('android:icon="@mipmap/ic_sesame_fund"'));
+  assert.ok(launcherMatch[0].includes('android:roundIcon="@mipmap/ic_sesame_fund_round"'));
+  assert.ok(launcherMatch[0].includes('android.intent.action.MAIN'));
+  assert.ok(launcherMatch[0].includes('android.intent.category.LAUNCHER'));
+  assert.ok(!manifest.includes('SesameLauncherActivity'), '旧缓存别名 SesameLauncherActivity 必须彻底移除');
+
+  // Java 实体类存在且 versionCode 严格递增
+  assert.ok(
+    fs.existsSync(path.join(ROOT, 'android/app/src/main/java/com/shuonan/yangji/SesameFundActivity.java')),
+    '缺少真实入口类 SesameFundActivity.java'
+  );
+  const vcMatch = gradle.match(/versionCode\s+(\d+)/);
+  assert.ok(vcMatch && Number(vcMatch[1]) >= 35, `versionCode 必须 >= 35，当前=${vcMatch?.[1]}`);
+  assert.ok(gradle.includes(`versionName "${pkg.version}"`), 'Android versionName 必须与 package.json 同源');
 });
 
 test('Android 图标不变量 2：Adaptive Icon XML 与暖白背景配置完整闭环，无旧深蓝折线色值', () => {
   const adaptiveXmls = [
+    ['ic_sesame_fund.xml', '@mipmap/ic_sesame_fund_foreground'],
+    ['ic_sesame_fund_round.xml', '@mipmap/ic_sesame_fund_foreground'],
     ['ic_sesame_launcher.xml', '@mipmap/ic_sesame_launcher_foreground'],
     ['ic_sesame_launcher_round.xml', '@mipmap/ic_sesame_launcher_foreground'],
     ['ic_app_icon.xml', '@mipmap/ic_app_icon_foreground'],
@@ -168,9 +180,9 @@ test('Android 图标不变量 3：五档密度全部 mipmap 尺寸合规、多�
   for (const [density, [legacySize, fgSize]] of Object.entries(densities)) {
     const dir = path.join(RES_DIR, `mipmap-${density}`);
 
-    const mainSq = fs.readFileSync(path.join(dir, 'ic_sesame_launcher.png'));
-    const mainRd = fs.readFileSync(path.join(dir, 'ic_sesame_launcher_round.png'));
-    const mainFg = fs.readFileSync(path.join(dir, 'ic_sesame_launcher_foreground.png'));
+    const mainSq = fs.readFileSync(path.join(dir, 'ic_sesame_fund.png'));
+    const mainRd = fs.readFileSync(path.join(dir, 'ic_sesame_fund_round.png'));
+    const mainFg = fs.readFileSync(path.join(dir, 'ic_sesame_fund_foreground.png'));
 
     const sqMeta = parsePngMetaAndSamplePurple(mainSq);
     const rdMeta = parsePngMetaAndSamplePurple(mainRd);
@@ -183,12 +195,12 @@ test('Android 图标不变量 3：五档密度全部 mipmap 尺寸合规、多�
     assert.equal(fgMeta.width, fgSize);
     assert.equal(fgMeta.height, fgSize);
 
-    assert.equal(sqMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_launcher.png 检出旧紫蓝像素`);
-    assert.equal(rdMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_launcher_round.png 检出旧紫蓝像素`);
-    assert.equal(fgMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_launcher_foreground.png 检出旧紫蓝像素`);
+    assert.equal(sqMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_fund.png 检出旧紫蓝像素`);
+    assert.equal(rdMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_fund_round.png 检出旧紫蓝像素`);
+    assert.equal(fgMeta.purpleOrDeepBlueCount, 0, `${density} ic_sesame_fund_foreground.png 检出旧紫蓝像素`);
 
-    // 同步兜底：ic_app_icon* 与 ic_launcher* 必须与 ic_sesame_launcher* 字节完全一致
-    for (const legacyPrefix of ['ic_app_icon', 'ic_launcher']) {
+    // 同步兜底：所有旧别名与 ic_sesame_fund 必须 100% 字节一致
+    for (const legacyPrefix of ['ic_sesame_launcher', 'ic_app_icon', 'ic_launcher']) {
       assert.ok(
         fs.readFileSync(path.join(dir, `${legacyPrefix}.png`)).equals(mainSq),
         `${density}/${legacyPrefix}.png 与新版图标不一致`

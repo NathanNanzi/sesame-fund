@@ -330,7 +330,7 @@ public class SesameTaskForegroundService extends Service {
     }
 
     private static PendingIntent buildOpenSessionIntent(Context ctx, String sessionId, int requestCode) {
-        Intent launch = new Intent(ctx, MainActivity.class);
+        Intent launch = new Intent(ctx, SesameFundActivity.class);
         launch.setAction(Intent.ACTION_MAIN);
         launch.addCategory(Intent.CATEGORY_LAUNCHER);
         launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
