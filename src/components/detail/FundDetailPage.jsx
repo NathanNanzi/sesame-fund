@@ -344,6 +344,7 @@ export default function FundDetailPage({
           <div className="detail-subtab-body">
             <FundChart
               fundCode={fund.code}
+              fundName={fund.name}
               costPrice={costPrice}
               navDate={fund.navDate}
               profile={profile}

@@ -3,7 +3,7 @@
  * 基于腾讯行情接口 (qt.gtimg.cn)，仅提取数值字段以避免编码乱码，中文名由上游 UTF-8 接口或本地映射提供
  */
 
-import { httpGetText } from './httpClient';
+import { httpGetText } from './httpClient.js';
 
 /**
  * 14 个主流行业/主题高流动性 ETF（用于板块行情热力榜）

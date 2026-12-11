@@ -102,6 +102,13 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/sinazhibo/, ''),
         headers: { Referer: 'https://finance.sina.com.cn/' },
       },
+      '/api/guba': {
+        target: 'https://guba.eastmoney.com',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (path) => path.replace(/^\/api\/guba/, ''),
+        headers: { Referer: 'https://guba.eastmoney.com/' },
+      },
       '/api/deepseek': {
         target: 'https://api.deepseek.com',
         changeOrigin: true,

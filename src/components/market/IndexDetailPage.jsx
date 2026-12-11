@@ -10,6 +10,7 @@ import SegmentedControl from '../ui/SegmentedControl';
 import LiteChart from '../ui/LiteChart';
 import RollingNumber from '../ui/RollingNumber';
 import ProgressiveBlur from '../ui/ProgressiveBlur';
+import CommunityDanmakuOverlay, { DanmakuToggleButton } from '../chart/CommunityDanmakuOverlay';
 import useSettingsStore from '../../store/useSettingsStore';
 import {
   CORE_INDICES,
@@ -44,6 +45,9 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
   const [loadingStocks, setLoadingStocks] = useState(false);
   const [stockSort, setStockSort] = useState({ key: 'changePercent', dir: 'desc' });
   const [scrubIndex, setScrubIndex] = useState(null);
+  const [danmakuEnabled, setDanmakuEnabled] = useState(false); // 默认关闭，图表右上角一键开启
+  const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
+  const handleDanmakuStatus = useCallback((st) => setDanmakuStatus(st), []);
 
   const idxPosition = CORE_INDICES.findIndex((i) => i.id === currentIdx.id);
 
@@ -501,13 +505,29 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
               options={CHART_TABS}
             />
           </div>
-          {chartTab === '1d' && intraday.tradeDate && (
-            <div className="chart-tradedate-note tabular-nums">
-              最近交易日分时：{intraday.tradeDate}
-            </div>
-          )}
+          <div className="index-chart-meta-row">
+            <span className="chart-tradedate-note tabular-nums">
+              {chartTab === '1d' && intraday.tradeDate
+                ? `最近交易日分时：${intraday.tradeDate}`
+                : `${currentIdx.name}实时走势`}
+            </span>
+            <DanmakuToggleButton
+              enabled={danmakuEnabled}
+              loading={danmakuStatus.loading}
+              count={danmakuStatus.count}
+              onToggle={setDanmakuEnabled}
+            />
+          </div>
 
           <div className="index-chart-canvas">
+            <CommunityDanmakuOverlay
+              enabled={danmakuEnabled}
+              kind="index"
+              id={currentIdx.id}
+              code={currentIdx.code}
+              name={currentIdx.name}
+              onStatusChange={handleDanmakuStatus}
+            />
             {loadingChart && !chartOption ? (
               <div className="skeleton-line" style={{ height: 268 }} />
             ) : chartOption ? (

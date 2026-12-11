@@ -3,9 +3,10 @@
  * 支持「分时（基于前十大重仓股真实分钟走势加权）」+「净值走势（含成本线与动态盈亏）」+「业绩对比」
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import LiteChart from '../ui/LiteChart';
 import SegmentedControl from '../ui/SegmentedControl';
+import CommunityDanmakuOverlay, { DanmakuToggleButton } from './CommunityDanmakuOverlay';
 import { fetchFundHistory } from '../../services/fundService';
 import { fetchFundHoldings } from '../../services/fundProfileService';
 import { fetchFundIntradayCurve } from '../../services/marketDataService';
@@ -35,6 +36,7 @@ function getCutoffDateStr(days) {
 
 export default function FundChart({
   fundCode,
+  fundName = '',
   costPrice,
   navDate,
   profile = null,
@@ -45,10 +47,13 @@ export default function FundChart({
 }) {
   const [chartMode, setChartMode] = useState('nav'); // 'nav' | 'compare'
   const [period, setPeriod] = useState('intraday');
+  const [danmakuEnabled, setDanmakuEnabled] = useState(false); // 默认关闭，右上角一键开启
+  const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
   const [fallbackHistory, setFallbackHistory] = useState([]);
   const [intradayData, setIntradayData] = useState(null);
   const [intradayLoading, setIntradayLoading] = useState(false);
   const [loading, setLoading] = useState(false);
+  const handleDanmakuStatus = useCallback((st) => setDanmakuStatus(st), []);
   const transactions = useTradeStore((s) => s.transactions);
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
@@ -499,15 +504,22 @@ export default function FundChart({
               { value: 'compare', label: '业绩对比' },
             ]}
           />
-          {isIntraday && alignedIntraday?.date && (
-            <span className="chart-tradedate-note num-tabular">
-              {alignedIntraday.date} ·{' '}
-              {alignedIntraday.basisCount > 0
-                ? `${alignedIntraday.basisCount}只重仓${alignedIntraday.calibrated ? '·估值对齐' : ''}`
-                : '盘中估值对齐'}
-            </span>
-          )}
+          <DanmakuToggleButton
+            enabled={danmakuEnabled}
+            loading={danmakuStatus.loading}
+            count={danmakuStatus.count}
+            onToggle={setDanmakuEnabled}
+          />
         </div>
+
+        {isIntraday && alignedIntraday?.date && (
+          <div className="chart-tradedate-note num-tabular">
+            {alignedIntraday.date} ·{' '}
+            {alignedIntraday.basisCount > 0
+              ? `${alignedIntraday.basisCount}只重仓${alignedIntraday.calibrated ? '·估值对齐' : ''}`
+              : '盘中估值对齐'}
+          </div>
+        )}
 
         {chartMode === 'nav' && (
           <div
@@ -535,6 +547,13 @@ export default function FundChart({
 
       {/* 图表区：同实例曲线平滑非线性形变过渡（分时 / 周 / 月 / 季 / 半年 / 一年 / 三年） */}
       <div className="chart-wrapper">
+        <CommunityDanmakuOverlay
+          enabled={danmakuEnabled}
+          kind="fund"
+          code={fundCode}
+          name={fundName}
+          onStatusChange={handleDanmakuStatus}
+        />
         {chartMode === 'compare' ? (
           hasCompareData ? (
             <LiteChart

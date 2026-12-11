@@ -7,8 +7,8 @@
  *   4. 新增 fetchFundIntradayCurve：基于基金前 5 大重仓股真实分时加权计算基金当日分时估值曲线
  */
 
-import { httpGetJson, httpGetText } from './httpClient';
-import { toTencentSymbol } from './stockQuoteService';
+import { httpGetJson, httpGetText } from './httpClient.js';
+import { toTencentSymbol } from './stockQuoteService.js';
 
 export const CORE_INDICES = [
   { id: 'sh000001', code: '000001', secid: '1.000001', qqSymbol: 'sh000001', qqKlineCode: 'sh000001', boardCode: 'sh000001', name: '上证指数', market: 'A' },
