@@ -1,24 +1,100 @@
 /**
- * danmakuService — 真实基友/股友看盘弹幕只读拉取与净化服务（纯端侧零后端）
+ * danmakuService — 真实基友/股友看盘弹幕双轨提纯引擎（纯端侧零后端 · v5.6.3 深度版）
  *
- * 数据来源：东方财富公开社区（guba.eastmoney.com，按最新发帖时间排序），仅在用户手动开启弹幕开关后按需只读拉取。
- * 核心工程保障：
- * 1. 全场景覆盖：支持公募基金（of{code}）、12 只 A/港/美大盘指数、以及全量行业/概念板块（bkXXXX + 热门板块基金兜底）；
- * 2. 双模式解析：优先解析页面内嵌 SSR JSON（article_list），次选解析 HTML 列表标题；
- * 3. 长弹幕绝不半截省略：超过 56 字的超长小作文直接过滤丢弃，3–56 字以内真人发言 100% 完整保留原句不加省略号；
- * 4. 强噪音过滤与温和缓存（60s TTL）：剔除官方活动置顶、公告、引流广告，防频控且异常静默降级。
+ * 核心去“人机味”架构：
+ * 1. 双轨活人采集：不仅读主帖，更顺着活跃热帖（post_comment_count >= 2 且 post_last_time 最新）
+ *    并行拉取东财免滑块二级实时回复流（ArticleNewReplyList，~60ms），直取普通散户此刻脱口而出的真回复；
+ * 2. 原生身份硬剔除：直接用上游 JSON 原生字段（zmt_article / institution / v_user_code !== '0' /
+ *    spec_column / notice_type / media_type > 0 / cms_media_type > 0）一刀切掉财富号、机构号、大V与专栏；
+ * 3. 口语人味提纯：清除 [滴汗] 等论坛表情代码与“回复 xxx:”前缀，拦截【收评|…】/周报/第X期/炸锅等标题党，
+ *    保留 3–56 字完整原句不截断省略；
+ * 4. 冷门小吧同主题补全 + 周末/深夜照常实时拉取 + 24 小时本地留存兜底。
  */
 
 import { httpGetJson, httpGetText } from './httpClient.js';
 
-const CACHE_TTL_MS = 60 * 1000;
-const RETAINED_STORAGE_KEY = 'yangji-danmaku-retained-v1';
+const CACHE_TTL_MS = 45 * 1000;
+const RETAINED_STORAGE_KEY = 'yangji-danmaku-retained-v2';
 const RETAINED_TTL_MS = 24 * 3600 * 1000;
 const SECTOR_CODE_CACHE_KEY = 'yangji-em-sector-bar-map-v1';
 export const MAX_DANMAKU_CHARS = 56;
+export const MAX_MAIN_POST_CHARS = 44;
 
 const danmakuCache = new Map();
 const sectorCodeMem = new Map();
+
+export const INDEX_GUBA_BAR_MAP = {
+  sh000001: { barCode: 'zssh000001', label: '上证指数吧' },
+  sz399001: { barCode: 'zssz399001', label: '深证成指吧' },
+  sz399006: { barCode: 'zssz399006', label: '创业板指吧' },
+  sh000300: { barCode: 'zssh000300', label: '沪深300吧' },
+  sh000688: { barCode: 'zssh000688', label: '科创50吧' },
+  sh000905: { barCode: 'zssh000905', label: '中证500吧' },
+  hkHSTECH: { barCode: 'of513180', label: '恒生科技讨论区' },
+  hkHSI: { barCode: 'of159920', label: '恒生指数讨论区' },
+  usIXIC: { barCode: 'of513100', label: '纳斯达克讨论区' },
+  usNDX: { barCode: 'of513100', label: '纳指100讨论区' },
+  usINX: { barCode: 'of513500', label: '标普500讨论区' },
+  usDJI: { barCode: 'of513400', label: '道琼斯讨论区' },
+};
+
+/** 高频热门行业与概念板块 0ms 快查表（同时用于冷门基金主题补全） */
+export const BUILTIN_SECTOR_BAR_MAP = [
+  { barCode: 'bk1036', name: '半导体', aliases: ['半导体', '芯片', '集成电路', '半导体及元件', '半导体设备', '科创芯片'] },
+  { barCode: 'bk0477', name: '酿酒行业', aliases: ['酿酒', '白酒', '酒类', '食品饮料', '消费'] },
+  { barCode: 'bk0475', name: '银行', aliases: ['银行', '国有大型银行', '股份制银行', '城商行', '红利'] },
+  { barCode: 'bk0473', name: '证券', aliases: ['证券', '券商', '非银金融'] },
+  { barCode: 'bk0474', name: '保险', aliases: ['保险'] },
+  { barCode: 'bk0732', name: '贵金属', aliases: ['贵金属', '黄金', '黄金概念', '上海金'] },
+  { barCode: 'bk0478', name: '有色金属', aliases: ['有色金属', '工业金属', '小金属', '稀土永磁', '铜'] },
+  { barCode: 'bk0800', name: '人工智能', aliases: ['人工智能', 'ai', 'aigc', '大模型', 'ai应用', '算力'] },
+  { barCode: 'bk1031', name: '光伏设备', aliases: ['光伏', '光伏设备', '太阳能', '新能源'] },
+  { barCode: 'bk1033', name: '电池', aliases: ['电池', '锂电池', '固态电池', '储能', '新能源电池'] },
+  { barCode: 'bk0428', name: '电力行业', aliases: ['电力', '绿电', '火电', '水电', '核电', '电网设备', '电网'] },
+  { barCode: 'bk0448', name: '通信设备', aliases: ['通信', '通信设备', '光模块', 'cpo', '5g', '6g'] },
+  { barCode: 'bk1037', name: '消费电子', aliases: ['消费电子', '苹果概念', '华为概念', '电子制造'] },
+  { barCode: 'bk0737', name: '软件开发', aliases: ['软件', '软件开发', '信创', '鸿蒙', '云计算', '计算机'] },
+  { barCode: 'bk0465', name: '化学制药', aliases: ['医药', '创新药', '化学制药', '生物制品', '中药', '医疗器械', '医疗服务', '医疗'] },
+  { barCode: 'bk0480', name: '航天航空', aliases: ['军工', '国防军工', '航天航空', '低空经济', '商业航天'] },
+  { barCode: 'bk1029', name: '汽车整车', aliases: ['汽车', '新能源汽车', '汽车整车', '汽车零部件', '无人驾驶'] },
+  { barCode: 'bk0464', name: '石油行业', aliases: ['石油', '油气', '石化'] },
+  { barCode: 'bk0437', name: '煤炭行业', aliases: ['煤炭'] },
+  { barCode: 'bk0451', name: '房地产开发', aliases: ['房地产', '地产'] },
+  { barCode: 'bk0486', name: '文化传媒', aliases: ['传媒', '文化传媒', '游戏', '影视', '短剧'] },
+  { barCode: 'bk1090', name: '机器人概念', aliases: ['机器人', '人形机器人', '工业母机', '自动化设备'] },
+];
+
+/** 广告/公告/营销号标题党/新闻栏目体一票否决正则 */
+const NOISE_OR_MARKETING_RE =
+  /(?:【[^】]+】|\[[^\]]{2,10}\]\s*[|｜]|[|｜]|第\s*\d+\s*期|周报|早评|午评|收评|晚评|复盘日记|不慌日记|谈股论金|盘后[：:｜|]|炸锅[!！]|重磅[!！]|突发[!！]|大事件[!！]|深度分析|全梳理|全景一览|瓜分好礼|囤金记|微盘好礼|社区管理规则|招募说明书|基金合同|托管协议|产品资料概要|提示性公告|更新公告|季度报告|中期报告|年度报告|清算报告|分红公告|收益分配公告|暂停大额申购|恢复大额申购|基金经理变更|开户.*佣金|加微|加我微信|vx[:：\s]|qq群|免费领|进群|老师带单|晒实盘赢|参与活动|点击领取|转发抽奖|有奖互动|机构说|数据显示|研报|策略师|分析师|投资建议|不构成投资建议)/i;
+
+const FILLER_ONLY_RE =
+  /^(?:基金|打卡|签到|顶|路过|围观|早|晚安|哈哈|哈哈哈|666|牛|赞|支持|感谢|谢谢|同意|确实|是的|好的|嗯|加油|来了|不错|厉害|明白|收到)$/i;
+
+const BULL_SENTIMENT_RE =
+  /(?:涨停|大涨|吃肉|起飞|抄底|加仓|上车|看好|牛市|红了|回暖|翻红|突破|拉升|分红|稳了|新高|冲啊|满仓|反弹|发财|给力|真香|回血|低吸|低开高走|吃入|格局)/;
+
+const BEAR_SENTIMENT_RE =
+  /(?:大跌|暴跌|清盘|套牢|亏了|绿了|割肉|跑路|垃圾|死基|踏空|跳水|砸盘|崩了|新低|回落|跌破|完蛋|离谱|坑人|太惨|腰斩|被套|劝退|装死|亏麻|清仓|吐血|又跌|到顶|卖飞|没稳住|过山车)/;
+
+function decodeHtmlEntities(str = '') {
+  return String(str || '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
+function normalizeBoardKey(name = '') {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[ⅡⅢⅣⅠ]/g, '')
+    .replace(/(?:行业|概念|板块|指数|主题|产业链|及元件|及配件|开发|设备|服务)$/g, '')
+    .replace(/[\s\-_/（）()]+/g, '');
+}
 
 function loadRetainedDanmaku(cacheKey) {
   try {
@@ -64,101 +140,61 @@ function saveRetainedDanmaku(cacheKey, payload) {
   }
 }
 
-export const INDEX_GUBA_BAR_MAP = {
-  sh000001: { barCode: 'zssh000001', label: '上证指数吧' },
-  sz399001: { barCode: 'zssz399001', label: '深证成指吧' },
-  sz399006: { barCode: 'zssz399006', label: '创业板指吧' },
-  sh000300: { barCode: 'zssh000300', label: '沪深300吧' },
-  sh000688: { barCode: 'zssh000688', label: '科创50吧' },
-  sh000905: { barCode: 'zssh000905', label: '中证500吧' },
-  hkHSTECH: { barCode: 'of513180', label: '恒生科技讨论区' },
-  hkHSI: { barCode: 'of159920', label: '恒生指数讨论区' },
-  usIXIC: { barCode: 'of513100', label: '纳斯达克讨论区' },
-  usNDX: { barCode: 'of513100', label: '纳指100讨论区' },
-  usINX: { barCode: 'of513500', label: '标普500讨论区' },
-  usDJI: { barCode: 'of513400', label: '道琼斯讨论区' },
-};
-
-/** 高频热门行业与概念板块 0ms 快查表（命中即直连，长尾板块自动查东财全量行业/概念目录） */
-export const BUILTIN_SECTOR_BAR_MAP = [
-  { barCode: 'bk1036', name: '半导体', aliases: ['半导体', '芯片', '集成电路', '半导体及元件', '半导体设备'] },
-  { barCode: 'bk0477', name: '酿酒行业', aliases: ['酿酒', '白酒', '酒类', '食品饮料'] },
-  { barCode: 'bk0475', name: '银行', aliases: ['银行', '国有大型银行', '股份制银行', '城商行'] },
-  { barCode: 'bk0473', name: '证券', aliases: ['证券', '券商', '非银金融'] },
-  { barCode: 'bk0474', name: '保险', aliases: ['保险'] },
-  { barCode: 'bk0732', name: '贵金属', aliases: ['贵金属', '黄金', '黄金概念'] },
-  { barCode: 'bk0478', name: '有色金属', aliases: ['有色金属', '工业金属', '小金属', '稀土永磁', '铜'] },
-  { barCode: 'bk0800', name: '人工智能', aliases: ['人工智能', 'ai', 'aigc', '大模型', 'ai应用', '算力'] },
-  { barCode: 'bk1031', name: '光伏设备', aliases: ['光伏', '光伏设备', '太阳能'] },
-  { barCode: 'bk1033', name: '电池', aliases: ['电池', '锂电池', '固态电池', '储能', '新能源电池'] },
-  { barCode: 'bk0428', name: '电力行业', aliases: ['电力', '绿电', '火电', '水电', '核电', '电网设备'] },
-  { barCode: 'bk0448', name: '通信设备', aliases: ['通信', '通信设备', '光模块', 'cpo', '5g', '6g'] },
-  { barCode: 'bk1037', name: '消费电子', aliases: ['消费电子', '苹果概念', '华为概念', '电子制造'] },
-  { barCode: 'bk0737', name: '软件开发', aliases: ['软件', '软件开发', '信创', '鸿蒙', '云计算', '计算机'] },
-  { barCode: 'bk0465', name: '化学制药', aliases: ['医药', '创新药', '化学制药', '生物制品', '中药', '医疗器械', '医疗服务'] },
-  { barCode: 'bk0480', name: '航天航空', aliases: ['军工', '国防军工', '航天航空', '低空经济', '商业航天'] },
-  { barCode: 'bk1029', name: '汽车整车', aliases: ['汽车', '新能源汽车', '汽车整车', '汽车零部件', '无人驾驶'] },
-  { barCode: 'bk0464', name: '石油行业', aliases: ['石油', '油气', '石化'] },
-  { barCode: 'bk0437', name: '煤炭行业', aliases: ['煤炭'] },
-  { barCode: 'bk0451', name: '房地产开发', aliases: ['房地产', '地产'] },
-  { barCode: 'bk0486', name: '文化传媒', aliases: ['传媒', '文化传媒', '游戏', '影视', '短剧'] },
-  { barCode: 'bk1090', name: '机器人概念', aliases: ['机器人', '人形机器人', '工业母机', '自动化设备'] },
-];
-
-const NOISE_OR_AD_RE =
-  /(?:瓜分好礼|囤金记|微盘好礼|社区管理规则|招募说明书|基金合同|托管协议|产品资料概要|提示性公告|更新公告|季度报告|中期报告|年度报告|清算报告|分红公告|收益分配公告|暂停大额申购|恢复大额申购|基金经理变更|开户.*佣金|加微|加我微信|vx[:：\s]|qq群|免费领|进群|老师带单|晒实盘赢|参与活动|点击领取|转发抽奖|有奖互动|【[^】]{2,12}基金[^】]{0,10}】)/i;
-
-const BULL_SENTIMENT_RE =
-  /(?:涨停|大涨|吃肉|起飞|抄底|加仓|上车|看好|牛市|红了|回暖|翻红|突破|拉升|分红|稳了|新高|冲啊|满仓|反弹|发财|给力|真香|回血|低吸)/;
-
-const BEAR_SENTIMENT_RE =
-  /(?:大跌|暴跌|清盘|套牢|亏了|绿了|割肉|跑路|垃圾|死基|踏空|跳水|砸盘|崩了|新低|回落|跌破|完蛋|离谱|坑人|太惨|腰斩|被套|劝退|装死|亏麻|清仓|吐血|又跌)/;
-
-function decodeHtmlEntities(str = '') {
-  return String(str || '')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
-}
-
-function normalizeBoardKey(name = '') {
-  return String(name || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[ⅡⅢⅣⅠ]/g, '')
-    .replace(/(?:行业|概念|板块|指数|主题|产业链|及元件|及配件|开发|设备|服务)$/g, '')
-    .replace(/[\s\-_/（）()]+/g, '');
+/**
+ * 第一层原生身份硬剔除：精准识别自媒体财富号、机构号、大 V、媒体专栏与法定公告，
+ * 只放行普通真实散户（v_user_code 为空或 '0' 且非媒体/机构/专栏）
+ */
+export function isOfficialOrMarketingPost(item) {
+  if (!item || typeof item !== 'object') return true;
+  if (Number(item.post_top_status) > 0) return true;
+  if (item.zmt_article) return true;
+  if (item.institution) return true;
+  if (item.notice_type) return true;
+  if (Number(item.media_type || 0) > 0) return true;
+  if (Number(item.cms_media_type || 0) > 0) return true;
+  const spec = String(item.spec_column ?? '').trim();
+  if (spec && spec !== '0') return true;
+  const vCode = String(item.v_user_code ?? '').trim();
+  if (vCode && vCode !== '0') return true;
+  return false;
 }
 
 /**
- * 清洗单条社区标题为完整不截断的真实发言（3–56 字，超长长文直接过滤不截半截）
+ * 清洗社区原声发言（清除论坛表情方括号 [滴汗]/[大笑]、回复前缀、$代码$、URL），
+ * 严格保留 3–56 字完整原句，绝不半截截断加省略号；营销号/栏目体/新闻播报体直接过滤。
  */
-export function sanitizeDanmakuText(rawText = '') {
+export function sanitizeDanmakuText(rawText = '', { isReply = false } = {}) {
   const s = decodeHtmlEntities(rawText)
     .replace(/<[^>]+>/g, '')
     .replace(/\$[^$]{2,28}\$/g, '')
+    .replace(/\[[\u4e00-\u9fa5a-zA-Z]{1,6}\]/g, '')
+    .replace(/^回复\s*[^:：\s]{1,18}\s*[:：]\s*/u, '')
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (!s || s.length < 3) return '';
-  // 超长小作文直接过滤，保证凡是飘上屏的弹幕 100% 完整展示，绝不半截省略号
-  if (s.length > MAX_DANMAKU_CHARS) return '';
-  if (NOISE_OR_AD_RE.test(s)) return '';
+  const maxChars = isReply ? MAX_DANMAKU_CHARS : MAX_MAIN_POST_CHARS;
+  if (!s || s.length < 3 || s.length > maxChars) return '';
+  if (NOISE_OR_MARKETING_RE.test(s)) return '';
   if (/^[\d\s.,:/\-+—~!?？！。]+$/.test(s)) return '';
-  if (/^(?:基金|打卡|签到|顶|路过|围观|早|晚安|哈哈)$/i.test(s)) return '';
+  if (FILLER_ONLY_RE.test(s)) return '';
+  // 非回复主帖若含冒号且字数较长，高度疑似自媒体新闻标题体（如「章盟主翻脸：1.45亿砍在跌停板…」），直接剔除
+  if (!isReply && /[：:]/.test(s) && s.length > 20) return '';
+  // 剔除带日期前缀的盘后流水账标题（如「12月11日操作」「2026.12.11分析」）
+  if (!isReply && /^(?:20\d{2}[.\-/年])?\d{1,2}[.\-/月]\d{1,2}日?\s*(?:操作|记录|分析|盘后|复盘)/i.test(s)) {
+    return '';
+  }
 
   return s;
 }
 
 /**
- * 轻量情绪分类（用于极克制的 5px 圆点与微着色提示，不喧宾夺主）
+ * 轻量情绪分类（优先参考发帖人自选 bullish_bearish，再结合口语情绪词）
  */
-export function classifyDanmakuSentiment(text = '') {
+export function classifyDanmakuSentiment(text = '', bullishBearish = 0) {
+  if (Number(bullishBearish) === 1) return 'bull';
+  if (Number(bullishBearish) === 2) return 'bear';
   const s = String(text || '');
   const isBear = BEAR_SENTIMENT_RE.test(s);
   const isBull = BULL_SENTIMENT_RE.test(s);
@@ -168,22 +204,20 @@ export function classifyDanmakuSentiment(text = '') {
 }
 
 /**
- * 在内置高频表与东财全量行业/概念目录中按板块名匹配最精准的 bkXXXX 讨论吧代码
+ * 在内置高频表与东财目录中按板块名匹配最精准的 bkXXXX 讨论吧代码
  */
 export function matchSectorBoardCode(sectorName = '', catalog = []) {
   const rawName = String(sectorName || '').trim();
   if (!rawName) return null;
 
-  // 若本身已是 BKxxxx 编码直接返回
   if (/^bk\d{4,}$/i.test(rawName)) {
     return { barCode: rawName.toLowerCase(), label: `${rawName.toUpperCase()}板块吧` };
   }
 
   const rawLower = rawName.toLowerCase();
   const normTarget = normalizeBoardKey(rawName);
-
-  // 1) 优先在东财全量目录中做精确同名匹配（对全量 496 行业 + 567 概念最精准）
   const list = Array.isArray(catalog) ? catalog : [];
+
   for (const item of list) {
     if (!item?.code || !item?.name) continue;
     if (String(item.name).trim().toLowerCase() === rawLower) {
@@ -191,7 +225,6 @@ export function matchSectorBoardCode(sectorName = '', catalog = []) {
     }
   }
 
-  // 2) 规范化去后缀精确匹配东财全量目录
   if (normTarget.length >= 2) {
     for (const item of list) {
       if (!item?.code || !item?.name) continue;
@@ -201,7 +234,6 @@ export function matchSectorBoardCode(sectorName = '', catalog = []) {
     }
   }
 
-  // 3) 内置高频板块别名快查
   for (const entry of BUILTIN_SECTOR_BAR_MAP) {
     if (
       entry.name.toLowerCase() === rawLower ||
@@ -211,7 +243,6 @@ export function matchSectorBoardCode(sectorName = '', catalog = []) {
     }
   }
 
-  // 4) 包含关系兜底匹配（如「半导体及元件」命中「半导体」，「白酒概念」命中「白酒/酿酒」）
   if (normTarget.length >= 2) {
     let best = null;
     let bestScore = 0;
@@ -242,8 +273,7 @@ export function matchSectorBoardCode(sectorName = '', catalog = []) {
 }
 
 /**
- * 单次轻量联想查询（零 token、约 35ms）：按板块中文名精确查找东财 BKxxxx 代码并持久化缓存，
- * 避免批量并发拉目录触发频控。
+ * 单次轻量联想查询（零 token、约 35ms）：按板块中文名精确查找东财 BKxxxx 代码并持久化缓存
  */
 async function lookupSectorBoardViaSuggest(sectorName = '') {
   const clean = String(sectorName || '').trim();
@@ -377,7 +407,35 @@ export function resolveDanmakuTarget({
 }
 
 /**
- * 解析东方财富纯 JSON 社区接口（gbapi.eastmoney.com）返回数据（免网页滑块，稳定含今日/近期留存发言）
+ * 解析热帖二级实时回复流（gbapi ArticleNewReplyList）—— 活人密度最高的核心弹幕源
+ */
+export function parseGbapiRepliesJson(json, { maxItems = 24 } = {}) {
+  const list = Array.isArray(json?.re) ? json.re : [];
+  if (list.length === 0) return [];
+
+  const deduped = [];
+  const seen = new Set();
+  for (const reply of list) {
+    if (!reply) continue;
+    const text = sanitizeDanmakuText(reply.reply_text || '', { isReply: true });
+    if (!text) continue;
+    const norm = text.replace(/[\s，。！？、,.!?…~]+/g, '').toLowerCase();
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    deduped.push({
+      id: `dm-rep-${reply.reply_id || deduped.length}`,
+      text,
+      time: String(reply.reply_publish_time || ''),
+      sentiment: classifyDanmakuSentiment(text),
+      isReply: true,
+    });
+    if (deduped.length >= maxItems) break;
+  }
+  return deduped;
+}
+
+/**
+ * 解析东方财富纯 JSON 社区主帖列表（先原生身份硬剔除自媒体/机构/大V/专栏，再做口语清洗）
  */
 export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
   const list = Array.isArray(json?.re) ? json.re : [];
@@ -386,9 +444,8 @@ export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
   const deduped = [];
   const seen = new Set();
   for (const item of list) {
-    if (!item) continue;
-    if (item.post_top_status && Number(item.post_top_status) > 0) continue;
-    const text = sanitizeDanmakuText(item.post_title || '');
+    if (isOfficialOrMarketingPost(item)) continue;
+    const text = sanitizeDanmakuText(item.post_title || '', { isReply: false });
     if (!text) continue;
     const norm = text.replace(/[\s，。！？、,.!?…~]+/g, '').toLowerCase();
     if (!norm || seen.has(norm)) continue;
@@ -396,9 +453,9 @@ export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
     deduped.push({
       id: String(item.post_id || `dm-api-${deduped.length}`),
       text,
-      author: String(item.user_nickname || '').trim().slice(0, 12),
-      time: String(item.post_publish_time || '').slice(5, 16),
-      sentiment: classifyDanmakuSentiment(text),
+      time: String(item.post_publish_time || ''),
+      sentiment: classifyDanmakuSentiment(text, item.bullish_bearish),
+      isReply: false,
     });
     if (deduped.length >= maxItems) break;
   }
@@ -406,54 +463,36 @@ export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
 }
 
 /**
- * 解析东方财富基金吧/指数吧/板块吧公开页面 HTML（作为 gbapi 异常时的降级备源）
+ * 解析东方财富公开页面 HTML（仅作为 gbapi 异常时的降级备源，自动识别滑块验证页）
  */
 export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
   const raw = String(html || '');
   if (!raw || /<title>\s*身份核实\s*<\/title>|em_capt\.js/i.test(raw)) return [];
 
   const candidates = [];
-
-  // 路径 1：优先提取页面内嵌 SSR JSON `var article_list = {...};`（含精准发布时间与置顶标记）
   const jsonMatch = raw.match(/var\s+article_list\s*=\s*(\{[\s\S]*?\});/);
   if (jsonMatch) {
     try {
       const parsed = JSON.parse(jsonMatch[1]);
-      const list = Array.isArray(parsed?.re) ? parsed.re : [];
-      for (const item of list) {
-        if (!item) continue;
-        if (item.post_top_status && Number(item.post_top_status) > 0) continue;
-        const text = sanitizeDanmakuText(item.post_title || '');
-        if (!text) continue;
-        candidates.push({
-          id: String(item.post_id || `dm-j-${candidates.length}`),
-          text,
-          author: String(item.user_nickname || '').trim().slice(0, 12),
-          time: String(item.post_publish_time || '').slice(5, 16),
-          sentiment: classifyDanmakuSentiment(text),
-        });
-      }
+      return parseGbapiDanmakuJson(parsed, { maxItems });
     } catch {
-      // JSON 解析失败时平滑回退到 HTML 标题解析
+      // fallback to HTML link parsing
     }
   }
 
-  // 路径 2：HTML 列表模板（基金吧常用）
-  if (candidates.length === 0) {
-    const linkRe = /<a[^>]+href="\/news,[^"]+"[^>]*title="([^"]+)"/g;
-    let match;
-    let idx = 0;
-    while ((match = linkRe.exec(raw)) !== null) {
-      const text = sanitizeDanmakuText(match[1]);
-      if (!text) continue;
-      candidates.push({
-        id: `dm-h-${idx++}`,
-        text,
-        author: '',
-        time: '',
-        sentiment: classifyDanmakuSentiment(text),
-      });
-    }
+  const linkRe = /<a[^>]+href="\/news,[^"]+"[^>]*title="([^"]+)"/g;
+  let match;
+  let idx = 0;
+  while ((match = linkRe.exec(raw)) !== null) {
+    const text = sanitizeDanmakuText(match[1], { isReply: false });
+    if (!text) continue;
+    candidates.push({
+      id: `dm-h-${idx++}`,
+      text,
+      time: '',
+      sentiment: classifyDanmakuSentiment(text),
+      isReply: false,
+    });
   }
 
   const deduped = [];
@@ -465,22 +504,77 @@ export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
     deduped.push(item);
     if (deduped.length >= maxItems) break;
   }
-
   return deduped;
 }
 
+function mergeAndRankHumanDanmaku(replies = [], mainPosts = [], maxItems = 36) {
+  const seen = new Set();
+  const deduped = [];
+  // 二级实时回复优先于主帖，同组内按最新时间倒序，让刚发出来的活人吐槽最先飘过
+  const sortedReplies = [...replies].sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+  const sortedPosts = [...mainPosts].sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+
+  // 交错融合：2 条实时二级回复穿插 1 条纯散户口语短主帖，兼顾新鲜感与话题多样性
+  const interleaved = [];
+  let ri = 0;
+  let pi = 0;
+  while (ri < sortedReplies.length || pi < sortedPosts.length) {
+    if (ri < sortedReplies.length) interleaved.push(sortedReplies[ri++]);
+    if (ri < sortedReplies.length) interleaved.push(sortedReplies[ri++]);
+    if (pi < sortedPosts.length) interleaved.push(sortedPosts[pi++]);
+  }
+
+  for (const item of interleaved) {
+    const norm = String(item?.text || '').replace(/[\s，。！？、,.!?…~]+/g, '').toLowerCase();
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    deduped.push(item);
+    if (deduped.length >= maxItems) break;
+  }
+  return deduped;
+}
+
+/**
+ * 双轨采集单个讨论吧的真散户弹幕：
+ * 1) 拉主帖列表（gbapi）；
+ * 2) 挑出最新活跃（post_comment_count >= 2，按 post_last_time 倒序）的前 3 条热帖，并行拉二级实时回复流；
+ * 3) 与普通散户短主帖去重融合输出。
+ */
 async function fetchBarItemsDirect(barCode, maxItems = 36) {
-  // 主源：东财官方纯 JSON 接口 gbapi.eastmoney.com（实测免网页滑块，45-130ms，天然包含今日/近期留存发言）
-  const apiUrl = `/api/gbapi/webarticlelist/api/Article/Articlelist?code=${encodeURIComponent(barCode)}&sorttype=1&pageindex=1&pagesize=48&plat=Web&version=100&product=Guba&deviceid=1&type=0`;
+  const apiUrl = `/api/gbapi/webarticlelist/api/Article/Articlelist?code=${encodeURIComponent(barCode)}&sorttype=1&pageindex=1&pagesize=45&plat=Web&version=100&product=Guba&deviceid=1&type=0`;
   try {
     const json = await httpGetJson(apiUrl);
-    const items = parseGbapiDanmakuJson(json, { maxItems });
-    if (items.length > 0) return items;
+    const rawPosts = Array.isArray(json?.re) ? json.re : [];
+    const humanPosts = parseGbapiDanmakuJson(json, { maxItems });
+
+    // 顺着最新有人回帖的热帖（含媒体热帖底下的普通散户吐槽区）并行捞二级实时回复
+    const hotPosts = rawPosts
+      .filter((p) => p && !Number(p.post_top_status) && Number(p.post_comment_count || 0) >= 2 && p.post_id)
+      .sort((a, b) => String(b.post_last_time || '').localeCompare(String(a.post_last_time || '')))
+      .slice(0, 3);
+
+    let replies = [];
+    if (hotPosts.length > 0) {
+      const replyBatches = await Promise.all(
+        hotPosts.map(async (p) => {
+          try {
+            const replyUrl = `/api/gbapi/reply/api/Reply/ArticleNewReplyList?postid=${encodeURIComponent(p.post_id)}&sort=1&sorttype=1&p=1&ps=15&plat=Web&version=100&product=Guba&deviceid=1`;
+            const rJson = await httpGetJson(replyUrl);
+            return parseGbapiRepliesJson(rJson, { maxItems: 14 });
+          } catch {
+            return [];
+          }
+        })
+      );
+      replies = replyBatches.flat();
+    }
+
+    const merged = mergeAndRankHumanDanmaku(replies, humanPosts, maxItems);
+    if (merged.length > 0) return merged;
   } catch {
     // fallback to HTML route below
   }
 
-  // 备源：HTML SSR 页面（若触发滑块验证则安全返回空数组）
   try {
     const html = await httpGetText(`/api/guba/list,${encodeURIComponent(barCode)},f.html`);
     return parseGubaDanmakuHtml(html, { maxItems });
@@ -490,9 +584,7 @@ async function fetchBarItemsDirect(barCode, maxItems = 36) {
 }
 
 /**
- * 拉取指定基金、大盘指数或行业/概念板块的实时/今日留存基友弹幕
- * - 主源走免滑块纯 JSON API（夜间休市自动返回今日及近期留存讨论）
- * - 本地 24 小时留存兜底（弱网或临时异常时自动回填留存弹幕，绝不轻易空屏）
+ * 拉取指定基金、大盘指数或行业/概念板块的真人实时弹幕（周末/深夜照常拉取最新实时回复与讨论）
  */
 export async function fetchCommunityDanmaku({
   kind = 'fund',
@@ -515,7 +607,6 @@ export async function fetchCommunityDanmaku({
     fallbackFundName: '',
   });
 
-  // 板块模式下若高频静态表未命中，用单次轻量联想查出精确 BKxxxx 代码并持久化缓存
   if (kind === 'sector' && !target?.barCode) {
     const suggested = await lookupSectorBoardViaSuggest(name);
     if (suggested?.barCode) {
@@ -535,7 +626,6 @@ export async function fetchCommunityDanmaku({
     }
   }
 
-  // 若仍无板块吧和主题基金，兜底到该板块领涨成分股股吧
   const leadStockDigits = String(fallbackStockCode || '').replace(/\D/g, '');
   if (kind === 'sector' && !target?.barCode && leadStockDigits.length === 6) {
     target = {
@@ -558,6 +648,20 @@ export async function fetchCommunityDanmaku({
     let items = await fetchBarItemsDirect(target.barCode, maxItems);
     let finalSourceName = target.sourceName;
     let finalBarCode = target.barCode;
+
+    // 冷门小基金吧若全是基金经理通稿、真散户回复不足 8 条，自动按基金主题补入对应行业板块吧的真散户讨论
+    if (kind === 'fund' && items.length < 8 && name) {
+      const themeBoard = matchSectorBoardCode(name);
+      if (themeBoard?.barCode) {
+        const themeItems = await fetchBarItemsDirect(themeBoard.barCode, maxItems);
+        if (themeItems.length > 0) {
+          items = mergeAndRankHumanDanmaku(items, themeItems, maxItems);
+          if (items.length > 0 && finalSourceName) {
+            finalSourceName = `${finalSourceName} · ${themeBoard.label}`;
+          }
+        }
+      }
+    }
 
     // 极少数冷门概念吧如果暂空，依次平滑兜底至该板块热门主题基金吧或领涨成分股股吧
     const fbDigits = String(fallbackFundCode || '').replace(/\D/g, '');
@@ -599,7 +703,6 @@ export async function fetchCommunityDanmaku({
       return payload;
     }
 
-    // 在线返回空时回退至本地 24 小时今日留存弹幕，绝不轻易空白
     const retained = cached?.payload?.items?.length > 0 ? cached.payload : loadRetainedDanmaku(cacheKey);
     if (retained) return retained;
 

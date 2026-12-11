@@ -599,8 +599,10 @@ export default function SettingsPage({
   const accountsSubtitle = `${accounts.length} 个账户${
     realAccCount || simAccCount ? ` · ${realAccCount} 实盘 / ${simAccCount} 模拟` : ''
   }`;
-  const displaySubtitle = `大盘指数 ${(settings.selectedIndexIds || []).length}/9 · ${
-    settings.privacyModeDefault ? '默认隐藏金额' : '正常显示金额'
+  const DANMAKU_DENSITY_LABELS = { sparse: '清爽', balanced: '适中', dense: '热闹' };
+  const danmakuDensityText = DANMAKU_DENSITY_LABELS[settings.danmakuDensity] || '适中';
+  const displaySubtitle = `弹幕${settings.danmakuEnabled ? `·${danmakuDensityText}` : '已关'} · 指数 ${(settings.selectedIndexIds || []).length}/9 · ${
+    settings.privacyModeDefault ? '隐藏金额' : '正常显示'
   }`;
 
   const openSubPage = (next) => {

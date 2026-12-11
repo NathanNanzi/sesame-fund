@@ -16,6 +16,7 @@ const STORAGE_KEY = 'yangji-settings';
 const PERF_V28_KEY = 'yangji-v28-120hz-tuned';
 const VALID_THEME_MODES = new Set(['light', 'dark', 'system']);
 const VALID_FPS_MODES = new Set(['off', '30', '60', '120']);
+const VALID_DANMAKU_DENSITIES = new Set(['sparse', 'balanced', 'dense']);
 const VALID_PROVIDER_IDS = new Set(AI_PROVIDERS.map((p) => p.id));
 
 export const DEFAULT_INDEX_IDS = [
@@ -133,6 +134,8 @@ export function getDefaultSettings() {
     privacyModeDefault: false,
     /** 全局看盘弹幕开关（默认关闭；用户手动开启后跨基金/大盘/板块持久化保持，直到手动关闭） */
     danmakuEnabled: false,
+    /** 看盘弹幕密度：sparse（清爽 2 轨）| balanced（适中 3 轨 · 默认略密）| dense（热闹 4 轨） */
+    danmakuDensity: 'balanced',
     selectedIndexIds: DEFAULT_INDEX_IDS,
     providerId: pid,
     protocol: getProviderById(pid).protocol,
@@ -265,6 +268,9 @@ function normalizeSettings(raw = {}) {
       typeof raw.hapticsActions === 'boolean' ? raw.hapticsActions : defaults.hapticsActions,
     privacyModeDefault: Boolean(raw.privacyModeDefault),
     danmakuEnabled: Boolean(raw.danmakuEnabled),
+    danmakuDensity: VALID_DANMAKU_DENSITIES.has(raw.danmakuDensity)
+      ? raw.danmakuDensity
+      : defaults.danmakuDensity,
     selectedIndexIds:
       rawIndices && rawIndices.length > 0 ? rawIndices : defaults.selectedIndexIds,
     providerId: inferredProvider,
@@ -327,6 +333,9 @@ function saveSettings(state) {
         hapticsActions: state.hapticsActions !== false,
         privacyModeDefault: Boolean(state.privacyModeDefault),
         danmakuEnabled: Boolean(state.danmakuEnabled),
+        danmakuDensity: VALID_DANMAKU_DENSITIES.has(state.danmakuDensity)
+          ? state.danmakuDensity
+          : 'balanced',
         selectedIndexIds: state.selectedIndexIds,
         providerId: state.providerId,
         protocol: state.protocol,
@@ -471,6 +480,7 @@ const useSettingsStore = create((set, get) => {
           hapticsActions: state.hapticsActions,
           privacyModeDefault: state.privacyModeDefault,
           danmakuEnabled: state.danmakuEnabled,
+          danmakuDensity: state.danmakuDensity,
           selectedIndexIds: state.selectedIndexIds,
           providerId: state.providerId,
           protocol: state.protocol,
@@ -505,6 +515,16 @@ const useSettingsStore = create((set, get) => {
         const nextState = { ...state, danmakuEnabled: nextVal };
         saveSettings(nextState);
         return { danmakuEnabled: nextVal };
+      });
+    },
+
+    setDanmakuDensity: (density) => {
+      const nextVal = VALID_DANMAKU_DENSITIES.has(density) ? density : 'balanced';
+      set((state) => {
+        if (state.danmakuDensity === nextVal) return state;
+        const nextState = { ...state, danmakuDensity: nextVal };
+        saveSettings(nextState);
+        return { danmakuDensity: nextVal };
       });
     },
 

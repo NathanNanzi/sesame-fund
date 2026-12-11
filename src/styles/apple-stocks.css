@@ -3710,7 +3710,7 @@ input[type="date"].settings-input {
 
 .danmaku-flying {
   position: absolute;
-  top: calc(10px + var(--dm-lane, 0) * 32px);
+  top: calc(10px + var(--dm-lane, 0) * var(--dm-lane-gap, 31px));
   left: 0;
   width: max-content;
   max-width: none;
@@ -3718,6 +3718,29 @@ input[type="date"].settings-input {
   text-overflow: clip;
   will-change: transform;
   animation: danmaku-glide var(--dm-duration, 9s) linear forwards;
+}
+
+.danmaku-overlay-stage.density-dense {
+  --dm-lane-gap: 28px;
+}
+
+.danmaku-overlay-stage.density-sparse {
+  --dm-lane-gap: 34px;
+}
+
+.settings-danmaku-density-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.settings-danmaku-density-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 @keyframes danmaku-glide {

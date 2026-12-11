@@ -1,25 +1,27 @@
 /**
- * CommunityDanmakuOverlay — 120Hz GPU 纯合成真实基友看盘弹幕层（v5.6.3）
+ * CommunityDanmakuOverlay — 120Hz GPU 纯合成真实基友看盘弹幕层（v5.6.3 深度版）
  *
  * 设计与工程约束：
- * - 默认关闭：仅当用户手动点击图表右上角「弹幕」按钮（enabled=true）才拉取外部公开社区讨论，零静默流量。
- * - 全穿透零遮挡：pointer-events: none，不拦截分时/K 线手势滑动与磁吸游标；轨道限定在图表上半区，不挡 X 轴。
- * - 防重叠 3 轨调度：按文字长度估算占位时间错峰发射，活跃 DOM 恒 ≤ 9 个，纯 translate3d 120Hz 零掉帧。
- * - 减弱动态适配：motionFps === 'off' 或系统开启 prefers-reduced-motion 时退化为单条静态轮播胶囊。
+ * - 纯文字零微标：不附带属地/时间徽标，保持极简干净与克制 5px 多空圆点；
+ * - 非均匀泊松脉冲节律：抛弃固定 1.25s 机械节拍器，按情绪簇成群涌出 + 自然留白呼吸，还原真人看盘室临场感；
+ * - 3 档可调密度（清爽 2 轨 / 适中 3 轨 / 热闹 4 轨）：联动设置页实时调节，绝不走极端挡核心走势线；
+ * - 全穿透零遮挡、完整不截断飘屏（0 省略号）、周末/深夜照常拉取最新实时回复与讨论。
  */
 
 import { useState, useEffect, useRef, memo } from 'react';
 import { MessageSquare, MessageSquareText, Loader2 } from 'lucide-react';
 import useSettingsStore from '../../store/useSettingsStore';
 import { fetchCommunityDanmaku } from '../../services/danmakuService';
+import {
+  getDanmakuDensityPreset,
+  computeNextPulseDelayMs,
+} from '../../utils/danmakuPulse';
 import { hapticSelection } from '../../utils/haptics';
 
-const LANE_COUNT = 3;
-const POLL_INTERVAL_MS = 90 * 1000;
-const SPAWN_TICK_MS = 1250;
+const POLL_INTERVAL_MS = 60 * 1000;
 
 /**
- * 图表右上角一键开关按钮（默认关闭，点击切换开关并附轻触感反馈）
+ * 图表右上角一键开关按钮（默认关闭，点击切换全局开关并附轻触感反馈）
  */
 export function DanmakuToggleButton({
   enabled = false,
@@ -65,6 +67,9 @@ function CommunityDanmakuOverlay({
   onStatusChange,
 }) {
   const motionFps = useSettingsStore((s) => s.motionFps);
+  const danmakuDensity = useSettingsStore((s) => s.danmakuDensity || 'balanced');
+  const preset = getDanmakuDensityPreset(danmakuDensity);
+
   const stageRef = useRef(null);
   const [items, setItems] = useState([]);
   const [sourceName, setSourceName] = useState('');
@@ -75,7 +80,8 @@ function CommunityDanmakuOverlay({
 
   const cursorRef = useRef(0);
   const seqRef = useRef(0);
-  const laneBusyUntilRef = useRef([0, 0, 0]);
+  const laneBusyUntilRef = useRef([0, 0, 0, 0]);
+  const burstRemainingRef = useRef(0);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -91,10 +97,11 @@ function CommunityDanmakuOverlay({
     setFetchedOnce(false);
     setReducedIdx(0);
     cursorRef.current = 0;
-    laneBusyUntilRef.current = [0, 0, 0];
+    burstRemainingRef.current = 0;
+    laneBusyUntilRef.current = [0, 0, 0, 0];
   }, [kind, code, id, name]);
 
-  // 仅在用户主动开启弹幕时才发请求与温和轮询，关闭状态 0 网络请求
+  // 仅在用户主动开启弹幕时拉取并按 60 秒温和轮询（周末/深夜照常拉最新实时讨论）
   useEffect(() => {
     if (!enabled) {
       setActiveBullets([]);
@@ -140,41 +147,50 @@ function CommunityDanmakuOverlay({
     };
   }, [enabled, kind, code, id, name, fallbackFundCode, fallbackStockCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 减弱动态模式：每 3.6 秒柔和轮换 1 条静态短评胶囊
+  // 减弱动态模式：每 3.4 秒柔和轮换 1 条完整短评胶囊
   useEffect(() => {
     if (!enabled || !isReducedMotion || items.length <= 1) return undefined;
     const t = window.setInterval(() => {
       setReducedIdx((n) => (n + 1) % items.length);
-    }, 3600);
+    }, 3400);
     return () => window.clearInterval(t);
   }, [enabled, isReducedMotion, items.length]);
 
-  // 正常模式：3 轨错峰防重叠调度器
+  // 正常模式：非均匀泊松脉冲节律 + 可调密度多轨防追尾调度器
   useEffect(() => {
     if (!enabled || isReducedMotion || items.length === 0) {
       setActiveBullets([]);
       return undefined;
     }
 
+    const activePreset = getDanmakuDensityPreset(danmakuDensity);
+    const laneCount = activePreset.lanes;
+    laneBusyUntilRef.current = Array.from({ length: laneCount }, () => 0);
+    burstRemainingRef.current = 0;
+
+    let cancelled = false;
+    let pulseTimer = 0;
+
     const spawnOne = (preferredLane = -1) => {
+      if (cancelled) return false;
       const pool = itemsRef.current;
-      if (!pool || pool.length === 0) return;
+      if (!pool || pool.length === 0) return false;
 
       const now = Date.now();
       const stageWidth = stageRef.current?.clientWidth || 340;
 
-      // 选择最早空闲的轨道
+      // 选择最早空闲的轨道（防同轨重叠）
       let lane = preferredLane;
-      if (lane < 0 || lane >= LANE_COUNT || laneBusyUntilRef.current[lane] > now) {
+      if (lane < 0 || lane >= laneCount || laneBusyUntilRef.current[lane] > now) {
         let bestLane = -1;
         let earliest = Infinity;
-        for (let i = 0; i < LANE_COUNT; i++) {
+        for (let i = 0; i < laneCount; i++) {
           if (laneBusyUntilRef.current[i] <= now && laneBusyUntilRef.current[i] < earliest) {
             earliest = laneBusyUntilRef.current[i];
             bestLane = i;
           }
         }
-        if (bestLane < 0) return;
+        if (bestLane < 0) return false;
         lane = bestLane;
       }
 
@@ -182,18 +198,18 @@ function CommunityDanmakuOverlay({
       cursorRef.current += 1;
 
       const textLen = item.text.length;
-      // 完整不截断弹幕：按真实字数估算全宽度并以恒定舒适线速度（~58px/s）匀速滑过，杜绝长弹幕飞车或同轨追尾
       const estBulletPx = 30 + textLen * 12.2;
       const totalTravelPx = stageWidth + estBulletPx + 36;
-      const speedPxPerSec = 58;
-      const durationSec = Number(Math.min(18.5, Math.max(7.4, totalTravelPx / speedPxPerSec)).toFixed(2));
+      const speedPxPerSec = activePreset.speedPxPerSec;
+      const durationSec = Number(Math.min(18.5, Math.max(6.8, totalTravelPx / speedPxPerSec)).toFixed(2));
       const actualSpeed = totalTravelPx / durationSec;
-      const clearTimeMs = ((estBulletPx + 52) / Math.max(36, actualSpeed)) * 1000;
-      laneBusyUntilRef.current[lane] = now + Math.max(2200, clearTimeMs);
+      const clearTimeMs = ((estBulletPx + 46) / Math.max(38, actualSpeed)) * 1000;
+      laneBusyUntilRef.current[lane] = now + Math.max(1750, clearTimeMs);
 
       const uid = `b-${++seqRef.current}`;
       setActiveBullets((prev) => {
-        const trimmed = prev.length >= 9 ? prev.slice(-8) : prev;
+        const cap = activePreset.maxActive;
+        const trimmed = prev.length >= cap ? prev.slice(-(cap - 1)) : prev;
         return [
           ...trimmed,
           {
@@ -206,28 +222,48 @@ function CommunityDanmakuOverlay({
           },
         ];
       });
+      return true;
     };
 
-    // 开启瞬间错峰立即发射 3 条，消除等待空窗
-    const initTimers = [
-      window.setTimeout(() => spawnOne(0), 60),
-      window.setTimeout(() => spawnOne(1), 850),
-      window.setTimeout(() => spawnOne(2), 1650),
-    ];
-    const tickTimer = window.setInterval(() => spawnOne(-1), SPAWN_TICK_MS);
+    // 开场按当前密度错峰涌出首批弹幕，立刻建立看盘氛围
+    const initTimers = activePreset.initDelaysMs.map((ms, idx) =>
+      window.setTimeout(() => spawnOne(idx), ms)
+    );
+
+    // 递归非均匀脉冲调度：情绪共振时连发 2~3 条，随后自然留白呼吸
+    const scheduleNextPulse = () => {
+      if (cancelled) return;
+      const { delayMs, nextBurstRemaining } = computeNextPulseDelayMs(
+        danmakuDensity,
+        burstRemainingRef.current
+      );
+      burstRemainingRef.current = nextBurstRemaining;
+      pulseTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        spawnOne(-1);
+        scheduleNextPulse();
+      }, delayMs);
+    };
+
+    const startPulseTimer = window.setTimeout(
+      scheduleNextPulse,
+      (activePreset.initDelaysMs.at(-1) || 1200) + 420
+    );
 
     return () => {
+      cancelled = true;
       initTimers.forEach((t) => window.clearTimeout(t));
-      window.clearInterval(tickTimer);
+      window.clearTimeout(startPulseTimer);
+      window.clearTimeout(pulseTimer);
     };
-  }, [enabled, isReducedMotion, items.length, kind, code, id]);
+  }, [enabled, isReducedMotion, items.length, kind, code, id, name, danmakuDensity]);
 
   if (!enabled) return null;
 
   return (
     <div
       ref={stageRef}
-      className="danmaku-overlay-stage"
+      className={`danmaku-overlay-stage density-${preset.id}`}
       aria-live="off"
       aria-label="真实基友看盘弹幕"
     >

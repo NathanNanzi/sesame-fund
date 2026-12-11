@@ -5,9 +5,17 @@
 
 import { Switch } from 'glisse';
 import { Check, RotateCcw } from 'lucide-react';
+import SegmentedControl from '../ui/SegmentedControl';
 import useSettingsStore, { DEFAULT_INDEX_IDS } from '../../store/useSettingsStore';
 import { CORE_INDICES } from '../../services/marketDataService';
+import { DANMAKU_DENSITY_PRESETS, getDanmakuDensityPreset } from '../../utils/danmakuPulse';
 import { hapticSelection, hapticError } from '../../utils/haptics';
+
+const DANMAKU_DENSITY_OPTIONS = [
+  { value: 'sparse', label: DANMAKU_DENSITY_PRESETS.sparse.label },
+  { value: 'balanced', label: DANMAKU_DENSITY_PRESETS.balanced.label },
+  { value: 'dense', label: DANMAKU_DENSITY_PRESETS.dense.label },
+];
 
 export default function DisplayPrefsPanel({ onNotify }) {
   const settings = useSettingsStore();
@@ -45,8 +53,59 @@ export default function DisplayPrefsPanel({ onNotify }) {
     onNotify?.(checked ? '已开启默认金额隐藏（隐私模式）' : '已切回正常显示持仓金额');
   };
 
+  const activeDanmakuPreset = getDanmakuDensityPreset(settings.danmakuDensity);
+
   return (
     <div key="settings-display" className="settings-sub-stack cal-pane-motion">
+      <section className="settings-card">
+        <div className="settings-card-head">
+          <span className="settings-card-title">看盘实时弹幕设置</span>
+          <span className="settings-card-meta">
+            {settings.danmakuEnabled ? `已开启 · ${activeDanmakuPreset.label}` : '已关闭'}
+          </span>
+        </div>
+
+        <div className="settings-toggle-row">
+          <div style={{ flex: 1 }}>
+            <div className="trade-label">开启基金 / 大盘 / 板块真实基友弹幕</div>
+            <div className="settings-hint">
+              全站同步记住开关状态，优先展示东方财富公开社区热帖实时回复与普通散户短评，周末休盘照常更新。
+            </div>
+          </div>
+          <Switch
+            aria-label="开启看盘真实基友弹幕"
+            checked={Boolean(settings.danmakuEnabled)}
+            onCheckedChange={(checked) => {
+              hapticSelection();
+              settings.setDanmakuEnabled(checked);
+              onNotify?.(checked ? '已全局开启看盘弹幕' : '已全局关闭看盘弹幕');
+            }}
+          />
+        </div>
+
+        <div className="settings-divider" />
+
+        <div className="settings-danmaku-density-block">
+          <div className="settings-danmaku-density-head">
+            <span className="trade-label">弹幕密度</span>
+            <span className="settings-card-meta">{activeDanmakuPreset.desc}</span>
+          </div>
+          <SegmentedControl
+            layoutId="settings-danmaku-density"
+            size="sm"
+            fullWidth
+            value={settings.danmakuDensity || 'balanced'}
+            onChange={(val) => {
+              hapticSelection();
+              settings.setDanmakuDensity(val);
+              const meta = getDanmakuDensityPreset(val);
+              onNotify?.(`弹幕密度已调为「${meta.label}」`);
+            }}
+            options={DANMAKU_DENSITY_OPTIONS}
+          />
+        </div>
+      </section>
+
       <section className="settings-card">
         <div className="settings-card-head">
           <span className="settings-card-title">持仓与资产隐私</span>

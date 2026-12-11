@@ -16,13 +16,20 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const {
   INDEX_GUBA_BAR_MAP,
   MAX_DANMAKU_CHARS,
+  isOfficialOrMarketingPost,
   resolveDanmakuTarget,
   matchSectorBoardCode,
   sanitizeDanmakuText,
   classifyDanmakuSentiment,
   parseGbapiDanmakuJson,
+  parseGbapiRepliesJson,
   parseGubaDanmakuHtml,
 } = await import('../src/services/danmakuService.js');
+const {
+  DANMAKU_DENSITY_PRESETS,
+  computeNextPulseDelayMs,
+  calcIntervalCV,
+} = await import('../src/utils/danmakuPulse.js');
 const { CORE_INDICES } = await import('../src/services/marketDataService.js');
 const { NATIVE_PROXY_ROUTES } = await import('../src/services/httpClient.js');
 
@@ -170,4 +177,98 @@ test('v5.6.3 不变量 3（全局持久化开关、三页面联动接入、无�
   assert.match(cssSrc, /\.danmaku-flying\s*\{[\s\S]*?width:\s*max-content;[\s\S]*?max-width:\s*none;[\s\S]*?overflow:\s*visible;/);
   assert.match(cssSrc, /@keyframes danmaku-glide[\s\S]*?translate3d/);
   assert.match(cssSrc, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.danmaku-flying/);
+});
+
+test('v5.6.3 不变量 4（去人机味双层提纯）：原生身份硬剔除大V/自媒体/媒体号 + 二级实时回复清理表情代码', () => {
+  // 普通散户（v_user_code='0'）必须放行，不得误杀
+  assert.equal(
+    isOfficialOrMarketingPost({
+      post_top_status: 0,
+      zmt_article: null,
+      institution: null,
+      v_user_code: '0',
+      spec_column: '',
+      notice_type: null,
+      media_type: 0,
+      cms_media_type: 0,
+    }),
+    false,
+    '普通散户 v_user_code="0" 必须放行'
+  );
+
+  // 机构大V、自媒体长文、媒体号、专栏、公告全部硬剔除
+  assert.equal(isOfficialOrMarketingPost({ v_user_code: '20200' }), true);
+  assert.equal(isOfficialOrMarketingPost({ v_user_code: '31000', zmt_article: { ZMTBizType: 0 } }), true);
+  assert.equal(isOfficialOrMarketingPost({ media_type: 1, v_user_code: '0' }), true);
+  assert.equal(isOfficialOrMarketingPost({ spec_column: '7948', v_user_code: '0' }), true);
+  assert.equal(isOfficialOrMarketingPost({ notice_type: '招募说明书更新', v_user_code: '0' }), true);
+
+  // 营销号栏目体 / 新闻播报体 100% 拦截
+  for (const spam of [
+    '【收评|中证主要消费】中证主要消费微跌0.03%',
+    '12月11【债市2点半】下午股市回升，债市上涨',
+    '[雅风周报] | 2026-12-11：创业板指领跌1.58%',
+    '炸锅！晶华微财务造假实锤，拟启动退市',
+    '12月11日盘后｜谁在砸谁在接·不慌日记（第34期）',
+  ]) {
+    assert.equal(sanitizeDanmakuText(spam, { isReply: false }), '', `必须拦截营销/栏目体：${spam}`);
+  }
+
+  // 热帖二级实时回复：清理论坛表情 [滴汗]/[大笑] 和 "回复 xxx:" 前缀，完整保留活人口语
+  const replies = parseGbapiRepliesJson({
+    re: [
+      { reply_id: 1, reply_text: '回复 股友A：是蟑螂哥，还章盟主[滴汗]', reply_publish_time: '2026-12-12 00:22:00' },
+      { reply_id: 2, reply_text: '好难得哦，居然低开高走了[大笑]', reply_publish_time: '2026-12-12 00:25:00' },
+      { reply_id: 3, reply_text: '666', reply_publish_time: '2026-12-12 00:26:00' },
+    ],
+  });
+  assert.equal(replies.length, 2, '应剔除无意义水词 666，保留 2 条活人口语');
+  assert.equal(replies[0].text, '是蟑螂哥，还章盟主');
+  assert.equal(replies[1].text, '好难得哦，居然低开高走了');
+  assert.equal(replies[1].sentiment, 'bull');
+});
+
+test('v5.6.3 不变量 5（非均匀泊松脉冲 CV 门禁 + 3 档密度梯度 + 设置页弹幕控制 + 纯文字无徽标）', () => {
+  // 确定性伪随机生成器（LCG），验证三档密度的脉冲节律变异系数 CV 均脱离机械节拍器
+  function makeRng(seed = 42) {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  }
+
+  const means = {};
+  for (const density of ['sparse', 'balanced', 'dense']) {
+    const rng = makeRng(density === 'sparse' ? 11 : density === 'balanced' ? 22 : 33);
+    const gaps = [];
+    let burst = 0;
+    for (let i = 0; i < 120; i++) {
+      const step = computeNextPulseDelayMs(density, burst, rng);
+      gaps.push(step.delayMs);
+      burst = step.nextBurstRemaining;
+    }
+    const cv = calcIntervalCV(gaps);
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    means[density] = mean;
+    assert.ok(
+      cv >= 0.42 && cv <= 0.98,
+      `${density} 档脉冲节律 CV=${cv} 必须落在 [0.42, 0.98] 区间（拒绝机械节拍器）`
+    );
+  }
+  assert.ok(means.sparse > means.balanced && means.balanced > means.dense, '平均间隔必须严格满足 清爽 > 适中 > 热闹');
+  assert.equal(DANMAKU_DENSITY_PRESETS.sparse.lanes, 2);
+  assert.equal(DANMAKU_DENSITY_PRESETS.balanced.lanes, 3);
+  assert.equal(DANMAKU_DENSITY_PRESETS.dense.lanes, 4);
+
+  // 设置页弹幕设置与纯文字无微标校验
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src/store/useSettingsStore.js'), 'utf8');
+  const displayPanelSrc = fs.readFileSync(path.join(ROOT, 'src/components/settings/DisplayPrefsPanel.jsx'), 'utf8');
+  const overlaySrc = fs.readFileSync(path.join(ROOT, 'src/components/chart/CommunityDanmakuOverlay.jsx'), 'utf8');
+
+  assert.match(settingsSrc, /danmakuDensity:\s*'balanced'/);
+  assert.match(settingsSrc, /setDanmakuDensity:/);
+  assert.match(displayPanelSrc, /看盘实时弹幕设置/);
+  assert.match(displayPanelSrc, /setDanmakuDensity/);
+  assert.doesNotMatch(overlaySrc, /post_ip|刚刚|分钟前/, '弹幕气泡不得附带属地/时间现场徽标，保持纯文字极简');
 });
