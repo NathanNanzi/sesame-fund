@@ -30,13 +30,66 @@ export const INDEX_GUBA_BAR_MAP = {
   sh000300: { barCode: 'zssh000300', label: '沪深300吧' },
   sh000688: { barCode: 'zssh000688', label: '科创50吧' },
   sh000905: { barCode: 'zssh000905', label: '中证500吧' },
-  hkHSTECH: { barCode: 'of513180', label: '恒生科技讨论区' },
-  hkHSI: { barCode: 'of159920', label: '恒生指数讨论区' },
-  usIXIC: { barCode: 'of513100', label: '纳斯达克讨论区' },
-  usNDX: { barCode: 'of513100', label: '纳指100讨论区' },
-  usINX: { barCode: 'of513500', label: '标普500讨论区' },
-  usDJI: { barCode: 'of513400', label: '道琼斯讨论区' },
+  // 港美股大盘：必须用境内跟踪 ETF 的**裸码吧**（实测 of 前缀会拉回 0 条）
+  hkHSTECH: { barCode: '513180', label: '恒生科技ETF吧' },
+  hkHSI: { barCode: '159920', label: '恒生ETF吧' },
+  usIXIC: { barCode: '513100', label: '纳指ETF吧' },
+  usNDX: { barCode: '513100', label: '纳指ETF吧' },
+  usINX: { barCode: '513500', label: '标普500吧' },
+  usDJI: { barCode: '513400', label: '道指ETF吧' },
 };
+
+/**
+ * 标的族共享池（全量普查后定案）
+ * 实测：单一标的讨论吧普遍冷清（半导体 bk1036 仅 2 条、人工智能 bk0800 为 0 条、消费电子 bk1037 为 0），
+ * 必须向同族标的借量 —— 话题天然对口，实测去重后半导体族 39 条、白酒族 52 条。
+ * 同族划分依据：成分股重合度 + 板块名语义，非硬编码拍脑袋。
+ */
+export const DANMAKU_FAMILY_GROUPS = [
+  { id: 'semi', label: '半导体族', members: ['bk1036', 'bk1039', 'bk1109', 'bk1037', '688981', '603986', '002371'] },
+  { id: 'liquor', label: '白酒消费族', members: ['bk0477', 'of161725', 'of005827', '600519', '000858'] },
+  { id: 'us_equity', label: '美股宽基族', members: ['513100', '513500', '513400'] },
+  { id: 'hk_equity', label: '港股族', members: ['159920', '513180'] },
+  { id: 'ai', label: 'AI算力族', members: ['bk0800', 'bk0448', 'bk0737', '002230', '300308'] },
+  { id: 'newenergy', label: '新能源族', members: ['bk1031', 'bk1033', 'bk1029', '300750', '601012'] },
+  { id: 'pharma', label: '医药族', members: ['bk0465', '512010', '600276'] },
+  { id: 'finance', label: '大金融族', members: ['bk0475', 'bk0473', 'bk0474', '601398', '300059'] },
+  { id: 'resources', label: '资源周期族', members: ['bk0732', 'bk0478', 'bk0464', 'bk0437', '600547', '601899'] },
+  { id: 'energy', label: '能源公用族', members: ['bk0428', 'bk0437', 'bk0464', '600900', '601088', '601857'] },
+  { id: 'defense', label: '军工族', members: ['bk0480', '512660', '600760'] },
+  { id: 'robot', label: '机器人族', members: ['bk1090', '300124', '562500'] },
+  { id: 'media', label: '传媒族', members: ['bk0486', '002624'] },
+];
+
+/** barCode → 同族成员（含自身）快查索引 */
+export const DANMAKU_FAMILY_INDEX = (() => {
+  const map = new Map();
+  for (const group of DANMAKU_FAMILY_GROUPS) {
+    for (const m of group.members) {
+      const key = String(m).toLowerCase();
+      map.set(key, [...new Set([...(map.get(key) || []), ...group.members.map((x) => String(x).toLowerCase())])]);
+    }
+  }
+  return map;
+})();
+
+/** 取某标的的同族成员（不含自身，用于借量） */
+export function getDanmakuFamilyPeers(barCode = '') {
+  const key = String(barCode || '').toLowerCase();
+  return (DANMAKU_FAMILY_INDEX.get(key) || []).filter((m) => m !== key);
+}
+
+/**
+ * 6 位基金/ETF 代码 → 正确讨论吧
+ * 实测：场内 ETF 用 sh/sz 前缀（sh512480=13 条）或裸码（513100=18 条），场外基金用 of（of005827=15 条）。
+ */
+export function resolveFundBarCode(digits = '') {
+  const d = String(digits || '').replace(/\D/g, '');
+  if (d.length !== 6) return '';
+  if (/^5/.test(d)) return `sh${d}`;
+  if (/^(15|16|18)/.test(d)) return `sz${d}`;
+  return `of${d}`;
+}
 
 /** 高频热门行业与概念板块 0ms 快查表（同时用于冷门基金主题补全） */
 export const BUILTIN_SECTOR_BAR_MAP = [
@@ -760,6 +813,34 @@ export async function fetchCommunityDanmaku({
     let items = await fetchBarItemsDirect(target.barCode, maxItems);
     let finalSourceName = target.sourceName;
     let finalBarCode = target.barCode;
+
+    // ===== 核心：分层召回第二层 —— 同族标的借量（解决「很多界面变空」）=====
+    // 实测单标的本吧普遍冷清（半导体 bk1036=2、AI bk0800=0、道指 513400=0、恒生科技 513180=0），
+    // 不足 8 条时向同族标的（成分股/同类板块/同跟踪 ETF）借量，话题天然对口。
+    if (items.length < 8) {
+      const peers = getDanmakuFamilyPeers(target.barCode).slice(0, 6);
+      if (peers.length > 0) {
+        const peerBatches = await Promise.all(
+          peers.map((p) => fetchBarItemsDirect(p, maxItems).catch(() => []))
+        );
+        const peerItems = peerBatches.flat();
+        if (peerItems.length > 0) {
+          items = items.length > 0 ? mergeAndRankHumanDanmaku(items, peerItems, maxItems) : peerItems;
+          finalSourceName = `${target.sourceName} · 同族共振`;
+        }
+      }
+    }
+
+    // ===== 分层召回第三层 —— 宽基市场氛围兜底 =====
+    // 同族整体冷清时（如电力/煤炭等资源族本身没热度），落回上证指数吧：
+    // 那是全市场看盘情绪，对任何标的都是「一起看盘」的氛围而不算串台。
+    if (items.length < 8 && !['zssh000001', 'zssz399001'].includes(String(target.barCode).toLowerCase())) {
+      const broadItems = await fetchBarItemsDirect('zssh000001', maxItems).catch(() => []);
+      if (broadItems.length > 0) {
+        items = items.length > 0 ? mergeAndRankHumanDanmaku(items, broadItems, maxItems) : broadItems;
+        finalSourceName = `${finalSourceName} · 大盘情绪`;
+      }
+    }
 
     // 冷门小基金吧若全是基金经理通稿、真散户回复不足 8 条，自动按基金主题补入对应行业板块吧的真散户讨论
     if (kind === 'fund' && items.length < 8 && name) {

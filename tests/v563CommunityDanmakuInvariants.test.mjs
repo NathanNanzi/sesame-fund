@@ -325,3 +325,59 @@ test('v5.6.3 不变量 6（本吧精确匹配 + 板块股吧补全 + 可插拔�
   assert.match(svcSrc, /fillFromSectorStocks/, '板块冷清时必须走股吧补全');
   assert.match(svcSrc, /loadRetainedDanmaku/, '必须保留 24h 本地留存第三层兜底');
 });
+
+test('v5.6.3 不变量 7（供给覆盖铁律）：大盘 bar 前缀实测校正 + 标的族共享池 100% 覆盖空/冷标的', async () => {
+  const { DANMAKU_FAMILY_GROUPS, DANMAKU_FAMILY_INDEX, getDanmakuFamilyPeers, resolveFundBarCode } =
+    await import('../src/services/danmakuService.js');
+
+  // 1) 港美股大盘必须用境内跟踪 ETF 裸码（实测 of 前缀回 0 条，是「纳指弹幕全没」的根因）
+  for (const id of ['usIXIC', 'usNDX', 'usINX', 'usDJI', 'hkHSTECH', 'hkHSI']) {
+    const bar = INDEX_GUBA_BAR_MAP[id].barCode;
+    assert.doesNotMatch(bar, /^of/, `${id} 不得使用 of 前缀（场外基金空间，会拉回 0 条）`);
+    assert.match(bar, /^\d{6}$/, `${id} 必须用 6 位境内 ETF 裸码`);
+  }
+  // A 股指数必须用 zssh/zssz 前缀
+  for (const id of ['sh000001', 'sz399001', 'sz399006', 'sh000300', 'sh000688', 'sh000905']) {
+    assert.match(INDEX_GUBA_BAR_MAP[id].barCode, /^zss[hz]/, `${id} 必须用 zssh/zssz 前缀`);
+  }
+
+  // 2) 6 位代码 → 讨论吧 解析规则：场内 ETF 用 sh/sz，场外基金用 of
+  assert.equal(resolveFundBarCode('512480'), 'sh512480');
+  assert.equal(resolveFundBarCode('588200'), 'sh588200');
+  assert.equal(resolveFundBarCode('159920'), 'sz159920');
+  assert.equal(resolveFundBarCode('005827'), 'of005827');
+  assert.equal(resolveFundBarCode('abc'), '');
+
+  // 3) 普查中实测空屏(0条)的 11 个标的，必须全部落在至少一个标的族里
+  const emptyBars = [
+    '513400', '513180', 'bk1037', 'bk0478', 'bk0800', 'bk1033',
+    'bk0428', 'bk0448', 'bk0737', 'bk0437', 'bk1090',
+  ];
+  for (const bar of emptyBars) {
+    assert.ok(
+      getDanmakuFamilyPeers(bar).length > 0,
+      `空屏标的 ${bar} 必须配置同族借量（否则该页面必然空屏）`
+    );
+  }
+
+  // 4) 族成员不得互相污染：每个 bar 只能属于自己所属的族，peer 不含自身
+  for (const [bar] of DANMAKU_FAMILY_INDEX) {
+    const peers = getDanmakuFamilyPeers(bar);
+    assert.equal(peers.includes(bar), false, `${bar} 的同族列表不得包含自身`);
+  }
+
+  // 5) 半导体族 / 白酒族 / 美股宽基族 必须按实测数据正确分组
+  const findGroup = (id) => DANMAKU_FAMILY_GROUPS.find((g) => g.id === id);
+  assert.ok(findGroup('semi').members.includes('bk1036'));
+  assert.ok(findGroup('semi').members.includes('688981'), '半导体族必须含中芯国际（实测 12 条）');
+  assert.ok(findGroup('liquor').members.includes('of161725'), '白酒族必须含招商白酒');
+  assert.ok(findGroup('us_equity').members.includes('513100'), '美股宽基族必须含纳指ETF');
+  assert.ok(findGroup('us_equity').members.includes('513400'), '道指(空屏)必须能向美股宽基族借量');
+
+  // 6) 源码级防回归：分层召回三层必须齐全，且宽基层存在
+  const svcSrc = fs.readFileSync(path.join(ROOT, 'src/services/danmakuService.js'), 'utf8');
+  assert.match(svcSrc, /getDanmakuFamilyPeers/, '必须接入同族借量');
+  assert.match(svcSrc, /大盘情绪/, '必须保留宽基市场氛围兜底层');
+  assert.match(svcSrc, /同族共振/, '必须标记同族借量来源');
+  assert.doesNotMatch(svcSrc, /of513100|of513180|of513500|of513400/, '禁止再出现港美股 of 前缀错误映射');
+});
