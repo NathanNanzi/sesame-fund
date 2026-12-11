@@ -20,6 +20,7 @@ const {
   matchSectorBoardCode,
   sanitizeDanmakuText,
   classifyDanmakuSentiment,
+  parseGbapiDanmakuJson,
   parseGubaDanmakuHtml,
 } = await import('../src/services/danmakuService.js');
 const { CORE_INDICES } = await import('../src/services/marketDataService.js');
@@ -84,6 +85,23 @@ test('v5.6.3 不变量 2（长弹幕完整不截断 + 强清洗）：3–56 字�
   assert.ok(essay.length > MAX_DANMAKU_CHARS);
   assert.equal(sanitizeDanmakuText(essay), '', '超过字数上限的长文必须直接过滤而非截断半截');
 
+  // gbapi 纯 JSON 主源解析 + 滑块验证页安全识别拦截
+  const gbapiItems = parseGbapiDanmakuJson({
+    re: [
+      { post_id: 101, post_top_status: 2, user_nickname: '官方', post_title: '置顶活动', post_publish_time: '2026-12-11 10:00:00' },
+      { post_id: 102, post_top_status: 0, user_nickname: '基友甲', post_title: '今天半导体大涨吃肉，准备继续格局！', post_publish_time: '2026-12-11 14:22:20' },
+      { post_id: 103, post_top_status: 0, user_nickname: '基友乙', post_title: '下周有可能回落5毛啊', post_publish_time: '2026-12-11 17:21:00' },
+    ],
+  });
+  assert.equal(gbapiItems.length, 2, 'gbapi JSON 必须精准剔除 post_top_status=2 置顶帖并保留今日留存发言');
+  assert.equal(gbapiItems[0].sentiment, 'bull');
+  assert.equal(gbapiItems[1].sentiment, 'bear');
+  assert.deepEqual(
+    parseGubaDanmakuHtml('<!DOCTYPE html><html><head><title>身份核实</title></head><body></body></html>'),
+    [],
+    'HTML 备源遇到东财滑块验证页必须安全识别并返回空数组'
+  );
+
   // SSR JSON 模板解析（大盘股吧/板块吧）
   const mockJsonHtml = `<script>var article_list={"re":[
     {"post_id":1,"post_top_status":1,"user_nickname":"官方","post_title":"置顶活动帖不应该出现","post_publish_time":"2026-12-12 01:00:00"},
@@ -111,7 +129,10 @@ test('v5.6.3 不变量 2（长弹幕完整不截断 + 强清洗）：3–56 字�
 });
 
 test('v5.6.3 不变量 3（全局持久化开关、三页面联动接入、无截断 120Hz 全穿透样式与 HTTPS ATS 合规）', () => {
-  // 1) 代理路由严格 HTTPS
+  // 1) 代理路由严格 HTTPS（含 gbapi 免滑块主源、emsearch 板块联想与 guba 备源）
+  const gbapiRoute = NATIVE_PROXY_ROUTES.find((r) => r.prefix === '/api/gbapi');
+  assert.ok(gbapiRoute, 'httpClient 必须注册 /api/gbapi 免滑块主源路由');
+  assert.equal(gbapiRoute.target, 'https://gbapi.eastmoney.com');
   const gubaRoute = NATIVE_PROXY_ROUTES.find((r) => r.prefix === '/api/guba');
   assert.ok(gubaRoute, 'httpClient 必须注册 /api/guba 原生路由');
   assert.equal(gubaRoute.target, 'https://guba.eastmoney.com');

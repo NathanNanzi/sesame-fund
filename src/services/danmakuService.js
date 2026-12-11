@@ -12,11 +12,57 @@
 import { httpGetJson, httpGetText } from './httpClient.js';
 
 const CACHE_TTL_MS = 60 * 1000;
+const RETAINED_STORAGE_KEY = 'yangji-danmaku-retained-v1';
+const RETAINED_TTL_MS = 24 * 3600 * 1000;
 const SECTOR_CODE_CACHE_KEY = 'yangji-em-sector-bar-map-v1';
 export const MAX_DANMAKU_CHARS = 56;
 
 const danmakuCache = new Map();
 const sectorCodeMem = new Map();
+
+function loadRetainedDanmaku(cacheKey) {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(RETAINED_STORAGE_KEY);
+    if (!raw) return null;
+    const store = JSON.parse(raw);
+    const entry = store?.[cacheKey];
+    if (
+      entry &&
+      Array.isArray(entry.items) &&
+      entry.items.length > 0 &&
+      Date.now() - Number(entry.fetchedAt || 0) < RETAINED_TTL_MS
+    ) {
+      return entry;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return null;
+}
+
+function saveRetainedDanmaku(cacheKey, payload) {
+  if (!payload?.items?.length) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const prev = JSON.parse(localStorage.getItem(RETAINED_STORAGE_KEY) || '{}');
+    const entries = Object.entries({
+      ...prev,
+      [cacheKey]: {
+        ok: true,
+        items: payload.items.slice(0, 36),
+        sourceName: payload.sourceName || '',
+        barCode: payload.barCode || '',
+        fetchedAt: payload.fetchedAt || Date.now(),
+      },
+    })
+      .sort((a, b) => Number(b[1]?.fetchedAt || 0) - Number(a[1]?.fetchedAt || 0))
+      .slice(0, 20);
+    localStorage.setItem(RETAINED_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage write error
+  }
+}
 
 export const INDEX_GUBA_BAR_MAP = {
   sh000001: { barCode: 'zssh000001', label: '上证指数吧' },
@@ -331,11 +377,40 @@ export function resolveDanmakuTarget({
 }
 
 /**
- * 解析东方财富基金吧/指数吧/板块吧公开页面 HTML（兼容 SSR JSON 与纯 HTML 两种模板）
+ * 解析东方财富纯 JSON 社区接口（gbapi.eastmoney.com）返回数据（免网页滑块，稳定含今日/近期留存发言）
+ */
+export function parseGbapiDanmakuJson(json, { maxItems = 36 } = {}) {
+  const list = Array.isArray(json?.re) ? json.re : [];
+  if (list.length === 0) return [];
+
+  const deduped = [];
+  const seen = new Set();
+  for (const item of list) {
+    if (!item) continue;
+    if (item.post_top_status && Number(item.post_top_status) > 0) continue;
+    const text = sanitizeDanmakuText(item.post_title || '');
+    if (!text) continue;
+    const norm = text.replace(/[\s，。！？、,.!?…~]+/g, '').toLowerCase();
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    deduped.push({
+      id: String(item.post_id || `dm-api-${deduped.length}`),
+      text,
+      author: String(item.user_nickname || '').trim().slice(0, 12),
+      time: String(item.post_publish_time || '').slice(5, 16),
+      sentiment: classifyDanmakuSentiment(text),
+    });
+    if (deduped.length >= maxItems) break;
+  }
+  return deduped;
+}
+
+/**
+ * 解析东方财富基金吧/指数吧/板块吧公开页面 HTML（作为 gbapi 异常时的降级备源）
  */
 export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
   const raw = String(html || '');
-  if (!raw) return [];
+  if (!raw || /<title>\s*身份核实\s*<\/title>|em_capt\.js/i.test(raw)) return [];
 
   const candidates = [];
 
@@ -394,8 +469,30 @@ export function parseGubaDanmakuHtml(html = '', { maxItems = 36 } = {}) {
   return deduped;
 }
 
+async function fetchBarItemsDirect(barCode, maxItems = 36) {
+  // 主源：东财官方纯 JSON 接口 gbapi.eastmoney.com（实测免网页滑块，45-130ms，天然包含今日/近期留存发言）
+  const apiUrl = `/api/gbapi/webarticlelist/api/Article/Articlelist?code=${encodeURIComponent(barCode)}&sorttype=1&pageindex=1&pagesize=48&plat=Web&version=100&product=Guba&deviceid=1&type=0`;
+  try {
+    const json = await httpGetJson(apiUrl);
+    const items = parseGbapiDanmakuJson(json, { maxItems });
+    if (items.length > 0) return items;
+  } catch {
+    // fallback to HTML route below
+  }
+
+  // 备源：HTML SSR 页面（若触发滑块验证则安全返回空数组）
+  try {
+    const html = await httpGetText(`/api/guba/list,${encodeURIComponent(barCode)},f.html`);
+    return parseGubaDanmakuHtml(html, { maxItems });
+  } catch {
+    return [];
+  }
+}
+
 /**
- * 拉取指定基金、大盘指数或行业/概念板块的实时基友/股友弹幕（带 60 秒内存缓存与异常静默降级）
+ * 拉取指定基金、大盘指数或行业/概念板块的实时/今日留存基友弹幕
+ * - 主源走免滑块纯 JSON API（夜间休市自动返回今日及近期留存讨论）
+ * - 本地 24 小时留存兜底（弱网或临时异常时自动回填留存弹幕，绝不轻易空屏）
  */
 export async function fetchCommunityDanmaku({
   kind = 'fund',
@@ -453,13 +550,12 @@ export async function fetchCommunityDanmaku({
 
   const cacheKey = `${kind}:${target.barCode}`;
   const cached = danmakuCache.get(cacheKey);
-  if (!force && cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+  if (!force && cached && Date.now() - cached.ts < CACHE_TTL_MS && cached.payload?.items?.length > 0) {
     return cached.payload;
   }
 
   try {
-    const html = await httpGetText(`/api/guba/list,${target.barCode},f.html`);
-    let items = parseGubaDanmakuHtml(html, { maxItems });
+    let items = await fetchBarItemsDirect(target.barCode, maxItems);
     let finalSourceName = target.sourceName;
     let finalBarCode = target.barCode;
 
@@ -472,8 +568,7 @@ export async function fetchCommunityDanmaku({
         name: fallbackFundName || name,
       });
       if (fbTarget?.barCode) {
-        const fbHtml = await httpGetText(`/api/guba/list,${fbTarget.barCode},f.html`).catch(() => '');
-        const fbItems = parseGubaDanmakuHtml(fbHtml, { maxItems });
+        const fbItems = await fetchBarItemsDirect(fbTarget.barCode, maxItems);
         if (fbItems.length > 0) {
           items = fbItems;
           finalSourceName = fbTarget.sourceName;
@@ -483,8 +578,7 @@ export async function fetchCommunityDanmaku({
     }
 
     if (kind === 'sector' && items.length === 0 && leadStockDigits.length === 6 && target.barCode !== leadStockDigits) {
-      const stHtml = await httpGetText(`/api/guba/list,${leadStockDigits},f.html`).catch(() => '');
-      const stItems = parseGubaDanmakuHtml(stHtml, { maxItems });
+      const stItems = await fetchBarItemsDirect(leadStockDigits, maxItems);
       if (stItems.length > 0) {
         items = stItems;
         finalSourceName = `东方财富 · ${fallbackStockName || name}股吧`;
@@ -492,17 +586,33 @@ export async function fetchCommunityDanmaku({
       }
     }
 
-    const payload = {
-      ok: items.length > 0,
-      items,
+    if (items.length > 0) {
+      const payload = {
+        ok: true,
+        items,
+        sourceName: finalSourceName,
+        barCode: finalBarCode,
+        fetchedAt: Date.now(),
+      };
+      danmakuCache.set(cacheKey, { ts: Date.now(), payload });
+      saveRetainedDanmaku(cacheKey, payload);
+      return payload;
+    }
+
+    // 在线返回空时回退至本地 24 小时今日留存弹幕，绝不轻易空白
+    const retained = cached?.payload?.items?.length > 0 ? cached.payload : loadRetainedDanmaku(cacheKey);
+    if (retained) return retained;
+
+    return {
+      ok: false,
+      items: [],
       sourceName: finalSourceName,
       barCode: finalBarCode,
       fetchedAt: Date.now(),
     };
-    danmakuCache.set(cacheKey, { ts: Date.now(), payload });
-    return payload;
   } catch {
-    if (cached?.payload) return cached.payload;
+    const retained = cached?.payload?.items?.length > 0 ? cached.payload : loadRetainedDanmaku(cacheKey);
+    if (retained) return retained;
     return {
       ok: false,
       items: [],

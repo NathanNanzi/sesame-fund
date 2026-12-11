@@ -81,6 +81,11 @@ export const NATIVE_PROXY_ROUTES = [
     headers: { Referer: 'https://finance.sina.com.cn/', 'User-Agent': MOBILE_UA },
   },
   {
+    prefix: '/api/gbapi',
+    target: 'https://gbapi.eastmoney.com',
+    headers: { Referer: 'https://guba.eastmoney.com/', 'User-Agent': MOBILE_UA },
+  },
+  {
     prefix: '/api/guba',
     target: 'https://guba.eastmoney.com',
     headers: { Referer: 'https://guba.eastmoney.com/', 'User-Agent': MOBILE_UA },
