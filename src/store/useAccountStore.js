@@ -5,6 +5,7 @@
 
 import { create } from 'zustand';
 
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 const STORAGE_KEY = 'yangji-accounts';
 
 export const DEFAULT_ACCOUNTS = [
@@ -43,11 +44,10 @@ export const ACCOUNT_PALETTE = [
 
 function loadAccounts() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    const parsed = loadWithMigration(STORAGE_KEY);
+    if (!parsed) {
       return { accounts: DEFAULT_ACCOUNTS, selectedAccountId: 'all' };
     }
-    const parsed = JSON.parse(raw);
     const accounts = normalizeAccountsList(parsed.accounts);
     const selectedAccountId =
       parsed.selectedAccountId === 'all' || accounts.some((a) => a.id === parsed.selectedAccountId)
@@ -63,10 +63,12 @@ function saveAccounts(state) {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({
-        accounts: state.accounts,
-        selectedAccountId: state.selectedAccountId,
-      })
+      JSON.stringify(
+        withSchemaVersion({
+          accounts: state.accounts,
+          selectedAccountId: state.selectedAccountId,
+        })
+      )
     );
   } catch (err) {
     console.warn('[useAccountStore] 保存失败:', err);

@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 import useProactiveStore, {
   deriveProactivityPolicyFromLimit,
   getProactivityTierById,
@@ -45,12 +46,11 @@ function createEmptySession(title = '新对话', extra = {}) {
 
 function loadChatState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    const parsed = loadWithMigration(STORAGE_KEY);
+    if (!parsed) {
       const s = createEmptySession();
       return { sessions: [s], activeSessionId: s.id };
     }
-    const parsed = JSON.parse(raw);
     const sessions =
       Array.isArray(parsed.sessions) && parsed.sessions.length > 0
         ? parsed.sessions.slice(0, MAX_SESSIONS)
@@ -67,8 +67,8 @@ function loadChatState() {
 
 function loadMetaState() {
   try {
-    const raw = localStorage.getItem(META_STORAGE_KEY);
-    if (!raw) {
+    const parsed = loadWithMigration(META_STORAGE_KEY);
+    if (!parsed) {
       return {
         intelInbox: [],
         reviewArchives: [],
@@ -76,7 +76,6 @@ function loadMetaState() {
         classificationRules: [],
       };
     }
-    const parsed = JSON.parse(raw);
     return {
       intelInbox: Array.isArray(parsed.intelInbox) ? parsed.intelInbox.slice(0, MAX_INTEL_ITEMS) : [],
       reviewArchives: Array.isArray(parsed.reviewArchives)
@@ -103,7 +102,10 @@ function saveChatState(sessions, activeSessionId) {
     messages: (s.messages || []).slice(-MAX_MSGS_PER_SESSION),
   }));
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessions: trimmed, activeSessionId }));
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(withSchemaVersion({ sessions: trimmed, activeSessionId }))
+      );
   } catch (err) {
     try {
       const stripped = trimmed.map((s) => ({
@@ -114,7 +116,10 @@ function saveChatState(sessions, activeSessionId) {
             : m
         ),
       }));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessions: stripped, activeSessionId }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(withSchemaVersion({ sessions: stripped, activeSessionId }))
+      );
     } catch {
       console.warn('[useChatStore] 保存会话失败:', err);
     }
@@ -125,12 +130,14 @@ function saveMetaState(meta) {
   try {
     localStorage.setItem(
       META_STORAGE_KEY,
-      JSON.stringify({
-        intelInbox: (meta.intelInbox || []).slice(0, MAX_INTEL_ITEMS),
-        reviewArchives: (meta.reviewArchives || []).slice(0, MAX_REVIEW_ITEMS),
-        customTopics: meta.customTopics || [],
-        classificationRules: meta.classificationRules || [],
-      })
+      JSON.stringify(
+        withSchemaVersion({
+          intelInbox: (meta.intelInbox || []).slice(0, MAX_INTEL_ITEMS),
+          reviewArchives: (meta.reviewArchives || []).slice(0, MAX_REVIEW_ITEMS),
+          customTopics: meta.customTopics || [],
+          classificationRules: meta.classificationRules || [],
+        })
+      )
     );
   } catch (err) {
     console.warn('[useChatStore] 保存情报/复盘/专题配置失败:', err);

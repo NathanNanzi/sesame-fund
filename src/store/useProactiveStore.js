@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { DEFAULT_PERSONA_ID } from '../config/advisorPersonas.js';
 import { DEFAULT_ENABLED_TECH_SIGNALS } from '../services/intradayWatchEngine.js';
 
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 const STORAGE_KEY = 'yangji-proactive-v1';
 export const MAX_DAILY_CHAT_LIMIT = 100;
 
@@ -310,9 +311,8 @@ function todayKey() {
 
 function loadPrefs() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PREFS };
-    const parsed = JSON.parse(raw);
+    const parsed = loadWithMigration(STORAGE_KEY);
+    if (!parsed) return { ...DEFAULT_PREFS };
     const today = todayKey();
     const sameNotifDay = parsed.notifiedDate === today;
     const sameAiDay = parsed.aiBriefDate === today;
@@ -395,7 +395,8 @@ function savePrefs(state) {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({
+      JSON.stringify(
+        withSchemaVersion({
         enabled: state.enabled,
         personaId: state.personaId,
         proactivityTier: state.proactivityTier,
@@ -433,9 +434,10 @@ function savePrefs(state) {
         mutedCategories: state.mutedCategories,
         seenIntelIds: (state.seenIntelIds || []).slice(-150),
         unreadProactiveIds: (state.unreadProactiveIds || []).slice(-20),
-        acceptedCount: state.acceptedCount,
-        dismissedCount: state.dismissedCount,
-      })
+          acceptedCount: state.acceptedCount,
+          dismissedCount: state.dismissedCount,
+        })
+      )
     );
   } catch (err) {
     console.warn('[useProactiveStore] 保存失败:', err);

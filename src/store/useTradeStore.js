@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand';
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 import {
   calcBuyShares,
   calcSellAmount,
@@ -23,10 +24,10 @@ function matchAccount(item, accountId = 'all') {
 
 function loadTrades() {
   try {
-    const data = localStorage.getItem('fund-trades');
-    return data
-      ? JSON.parse(data)
-      : { transactions: [], dcaPlans: [], pendingOrders: [], historicalPnl: [] };
+    const parsed = loadWithMigration('fund-trades');
+    return (
+      parsed || { transactions: [], dcaPlans: [], pendingOrders: [], historicalPnl: [] }
+    );
   } catch {
     return { transactions: [], dcaPlans: [], pendingOrders: [], historicalPnl: [] };
   }
@@ -36,12 +37,14 @@ function persistTradesRaw(state) {
   try {
     localStorage.setItem(
       'fund-trades',
-      JSON.stringify({
-        transactions: state.transactions || [],
-        dcaPlans: state.dcaPlans || [],
-        pendingOrders: state.pendingOrders || [],
-        historicalPnl: state.historicalPnl || [],
-      })
+      JSON.stringify(
+        withSchemaVersion({
+          transactions: state.transactions || [],
+          dcaPlans: state.dcaPlans || [],
+          pendingOrders: state.pendingOrders || [],
+          historicalPnl: state.historicalPnl || [],
+        })
+      )
     );
   } catch (e) {
     console.warn('[useTradeStore] 保存失败:', e);

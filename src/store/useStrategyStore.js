@@ -6,12 +6,13 @@
 import { create } from 'zustand';
 import { BUILTIN_STRATEGIES, parseStrategySkillText } from '../data/builtinStrategies.js';
 
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 const STORAGE_KEY = 'yangji-strategy-skills-v1';
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
+    const parsed = loadWithMigration(STORAGE_KEY);
+    if (!parsed) {
       return {
         enabledMap: Object.fromEntries(
           BUILTIN_STRATEGIES.map((s) => [s.id, Boolean(s.defaultEnabled)])
@@ -19,7 +20,6 @@ function loadState() {
         customStrategies: [],
       };
     }
-    const parsed = JSON.parse(raw);
     const enabledMap = {
       ...Object.fromEntries(BUILTIN_STRATEGIES.map((s) => [s.id, Boolean(s.defaultEnabled)])),
       ...(parsed.enabledMap && typeof parsed.enabledMap === 'object' ? parsed.enabledMap : {}),
@@ -40,7 +40,10 @@ function loadState() {
 
 function persistState(enabledMap, customStrategies) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ enabledMap, customStrategies }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(withSchemaVersion({ enabledMap, customStrategies }))
+    );
   } catch (err) {
     console.warn('[useStrategyStore] 保存策略失败:', err);
   }
