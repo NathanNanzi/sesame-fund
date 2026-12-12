@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>芝麻养基 · 图标风格品牌收尾</title>
+    <link rel="stylesheet" href="./promo.css" />
+    <style>
+      .canvas {
+        --w: 2048px;
+        --h: 2048px;
+      }
+      .stage {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 246px;
+      }
+      .iconwrap {
+        position: relative;
+        width: 560px;
+        height: 560px;
+      }
+      .iconwrap img {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 26%;
+        box-shadow:
+          0 60px 100px -40px rgba(80, 56, 22, 0.5),
+          0 10px 26px -12px rgba(80, 56, 22, 0.28);
+        z-index: 2;
+      }
+      .iconwrap::before {
+        content: '';
+        position: absolute;
+        inset: -78px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.92), rgba(255, 250, 240, 0) 70%);
+      }
+      .iconwrap::after {
+        content: '';
+        position: absolute;
+        inset: -96px;
+        border-radius: 50%;
+        border: 2px solid rgba(198, 162, 74, 0.42);
+      }
+      .name {
+        margin-top: 118px;
+        font-size: 156px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .en {
+        margin-top: 22px;
+        font-size: 34px;
+        font-weight: 500;
+        letter-spacing: 0.42em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+      .tag {
+        margin-top: 62px;
+        font-size: 54px;
+        font-weight: 500;
+        color: var(--ink-2);
+        letter-spacing: 0.02em;
+      }
+      .tag em {
+        font-style: normal;
+        color: var(--coral);
+        font-weight: 600;
+      }
+      .chips {
+        margin-top: 74px;
+        display: flex;
+        gap: 18px;
+      }
+      .chips .chip {
+        font-size: 28px;
+        padding: 15px 30px;
+        background: rgba(255, 255, 255, 0.6);
+      }
+      .meta {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 132px;
+        display: flex;
+        justify-content: center;
+        gap: 34px;
+        font-size: 30px;
+        color: var(--ink-3);
+        letter-spacing: 0.04em;
+      }
+      .meta i {
+        font-style: normal;
+        color: rgba(139, 133, 119, 0.5);
+      }
+      .arc {
+        width: 1180px;
+        height: 1180px;
+        left: -560px;
+        bottom: -560px;
+        border-width: 46px;
+        opacity: 0.13;
+      }
+      .ring {
+        width: 620px;
+        height: 620px;
+        right: -220px;
+        top: 120px;
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="canvas">
+      <div class="grain"></div>
+      <div class="arc"></div>
+      <div class="ring"></div>
+
+      <div class="stage">
+        <div class="iconwrap">
+          <img src="../../public/app-icon-1024.png" alt="" />
+        </div>
+        <div class="name">芝麻养基</div>
+        <div class="en">SesameFund</div>
+        <div class="tag">持仓只存本机 · <em>无云端账号</em></div>
+
+        <div class="chips">
+          <div class="chip">本地存储</div>
+          <div class="chip">自带大模型密钥</div>
+          <div class="chip">T+1 核算</div>
+        </div>
+      </div>
+
+      <div class="meta">
+        <span>Web</span><i>·</i><span>Android</span><i>·</i><span>iOS</span><i>·</i><span>中英双语</span><i>·</i
+        ><span>MIT 开源</span>
+      </div>
+    </div>
+  </body>
+</html>
