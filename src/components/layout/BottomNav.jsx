@@ -13,6 +13,7 @@ import { IconAdvisor } from '../ui/AppleIcons';
 import useProactiveStore from '../../store/useProactiveStore';
 import useSesameStore from '../../store/useSesameStore';
 import { hapticNav } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 const TAB_X_PCT = {
   portfolio: 10,
@@ -23,6 +24,8 @@ const TAB_X_PCT = {
 };
 
 function BottomNav({ activeTab, onChangeTab }) {
+  // 订阅语言变化：locale 进入 useMemo 依赖，切换语言时底栏文案即时刷新
+  const { locale } = useI18n();
   const unreadCount = useProactiveStore((s) => s.unreadProactiveIds?.length || 0);
   const isSesameThinking = useSesameStore((s) => Boolean(s.isThinking));
   const hasUnreadGlow = unreadCount > 0 && activeTab !== 'advisor';
@@ -56,26 +59,26 @@ function BottomNav({ activeTab, onChangeTab }) {
   );
 
   const advisorAriaLabel = isSesameThinking
-    ? '芝麻正在思考回复中'
+    ? t('nav.advisor.thinking')
     : hasUnreadGlow
-      ? `芝麻有 ${unreadCount} 条主动简报`
-      : undefined;
+      ? t('nav.advisor.unread')
+      : t('nav.advisor.idle');
 
   const items = useMemo(
     () => [
       {
         value: 'portfolio',
-        label: '持有',
+        label: t('nav.portfolio'),
         icon: <Wallet strokeWidth={1.9} />,
       },
       {
         value: 'watchlist',
-        label: '自选',
+        label: t('nav.watchlist'),
         icon: <Star strokeWidth={1.9} />,
       },
       {
         value: 'advisor',
-        label: '芝麻',
+        label: t('nav.advisor'),
         icon: (
           <span
             className={`advisor-tab-icon-wrap ${hasAdvisorGlow ? 'has-luminous-sense' : ''}`}
@@ -91,16 +94,17 @@ function BottomNav({ activeTab, onChangeTab }) {
       },
       {
         value: 'market',
-        label: '行情',
+        label: t('nav.market'),
         icon: <TrendingUp strokeWidth={1.9} />,
       },
       {
         value: 'calendar',
-        label: '日历',
+        label: t('nav.calendar'),
         icon: <CalendarDays strokeWidth={1.9} />,
       },
     ],
-    [activeTab, hasAdvisorGlow, advisorAriaLabel]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTab, hasAdvisorGlow, advisorAriaLabel, locale]
   );
 
   return (
@@ -112,7 +116,7 @@ function BottomNav({ activeTab, onChangeTab }) {
       >
         {/* 1. 玻璃浮岛本体（未读或思考态下，第 3 项「芝麻」图标+文字整块带四周柔和微光） */}
         <TabBar
-          aria-label="主功能导航"
+          {...{ 'aria-label': t('nav.aria.main') }}
           items={items}
           value={activeTab}
           onValueChange={handleTabChange}
