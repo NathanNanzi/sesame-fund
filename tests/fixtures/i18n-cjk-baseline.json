@@ -4,7 +4,6 @@
   "counts": {
     "src/App.jsx": 8,
     "src/components/chart/CommunityDanmakuOverlay.jsx": 8,
-    "src/components/chart/FundChart.jsx": 31,
     "src/components/detail/FundDetailHeader.jsx": 8,
     "src/components/detail/FundThresholdCard.jsx": 13,
     "src/components/detail/QuantSignalPanel.jsx": 2,
@@ -12,7 +11,6 @@
     "src/components/market/GlobalTickerBar.jsx": 2,
     "src/components/strategy/StrategyPanel.jsx": 37,
     "src/components/ui/SegmentedControl.jsx": 1,
-    "src/components/ui/SwipeableRow.jsx": 2,
-    "src/components/watchlist/WatchlistView.jsx": 32
+    "src/components/ui/SwipeableRow.jsx": 2
   }
 }

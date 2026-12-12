@@ -8,7 +8,8 @@ import { Search, Plus, X } from 'lucide-react';
 import Sparkline from '../ui/Sparkline';
 import SwipeableRow from '../ui/SwipeableRow';
 import SegmentedControl from '../ui/SegmentedControl';
-import useFundStore from '../../store/useFundStore';
+import useFundStore, { ALL_GROUP_SENTINEL } from '../../store/useFundStore';
+import { t, useI18n } from '../../i18n';
 import useTradeStore from '../../store/useTradeStore';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
 import {
@@ -43,8 +44,8 @@ const SwipeableWatchlistRow = memo(function SwipeableWatchlistRow({
   return (
     <SwipeableRow
       itemKey={fund.code}
-      deleteLabel="删除"
-      deleteAriaLabel={`移出 ${fund.name}`}
+      deleteLabel={t('portfolio.delete')}
+      deleteAriaLabel={t('wl.removeAria', { name: fund.name })}
       isOpen={isOpen}
       hasAnyOpen={hasAnyOpen}
       onOpenChange={onOpenChange}
@@ -59,8 +60,8 @@ const SwipeableWatchlistRow = memo(function SwipeableWatchlistRow({
         <div className="stocks-row-title">{fund.name}</div>
         <div className="stocks-row-sub tabular-nums">
           <span>{fund.code}</span>
-          {isHeld && <span className="held-mini-dot">持有</span>}
-          {hasEst && <span className="est-mini-dot">估</span>}
+          {isHeld && <span className="held-mini-dot">{t('nav.portfolio')}</span>}
+          {hasEst && <span className="est-mini-dot">{t('pa.estBadge')}</span>}
         </div>
       </div>
 
@@ -87,6 +88,8 @@ const SwipeableWatchlistRow = memo(function SwipeableWatchlistRow({
 });
 
 function WatchlistView({ onSelectFund, onNotify }) {
+  // 订阅语言变化：切换语言时本页文案即时刷新
+  useI18n();
   const {
     funds,
     groups,
@@ -99,7 +102,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
   const transactions = useTradeStore((s) => s.transactions);
   const getHeldFundCodes = useTradeStore((s) => s.getHeldFundCodes);
 
-  const [selectedGroup, setSelectedGroup] = useState('全部');
+  const [selectedGroup, setSelectedGroup] = useState(ALL_GROUP_SENTINEL);
   const [sortMode, setSortMode] = useState('default'); // 'default' | 'desc' | 'asc'
   const [searchCode, setSearchCode] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -119,7 +122,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
     (fund) => {
       setOpenSwipeCode(null);
       removeFund(fund.code);
-      onNotify?.(`已移出自选：${fund.name}`);
+      onNotify?.(t('fd.notify.unwatchlisted', { name: fund.name }));
     },
     [removeFund, onNotify]
   );
@@ -175,13 +178,13 @@ function WatchlistView({ onSelectFund, onNotify }) {
   const handleAddToWatchlist = async (code) => {
     const info = await fetchFundInfo(code);
     if (info) {
-      const targetGroup = selectedGroup !== '全部' ? selectedGroup : groups[0];
+      const targetGroup = selectedGroup !== ALL_GROUP_SENTINEL ? selectedGroup : groups[0];
       addFund({ ...info, group: targetGroup });
       hapticSuccess();
       setSearchCode('');
       setShowResults(false);
       setSearchResults([]);
-      onNotify?.(`已加自选：${info.name}`);
+      onNotify?.(t('mk.addedTo', { name: info.name }));
     }
   };
 
@@ -201,13 +204,13 @@ function WatchlistView({ onSelectFund, onNotify }) {
       setSelectedGroup(newGroupName.trim());
       setNewGroupName('');
       setShowAddGroup(false);
-      onNotify?.('分组已添加');
+      onNotify?.(t('wl.groupAdded'));
     }
   };
 
   const filteredFunds = useMemo(() => {
     const list =
-      selectedGroup === '全部'
+      selectedGroup === ALL_GROUP_SENTINEL
         ? [...funds]
         : funds.filter((f) => (f.group || groups[0]) === selectedGroup);
 
@@ -238,7 +241,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
               if (!e.target.value.trim()) setShowResults(false);
             }}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            placeholder="搜索基金代码、名称或拼音"
+            {...{ placeholder: t('wl.searchPlaceholder') }}
             enterKeyHint="search"
           />
           {searchCode && (
@@ -249,7 +252,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
                 setSearchCode('');
                 setShowResults(false);
               }}
-              aria-label="清空搜索"
+              {...{ 'aria-label': t('mm.clearSearch') }}
             >
               <X size={14} />
             </button>
@@ -260,7 +263,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
             onClick={handleSearch}
             disabled={isSearching}
           >
-            {isSearching ? '搜索中' : '搜索'}
+            {isSearching ? t('wl.searching') : t('mp.search')}
           </button>
         </div>
 
@@ -268,9 +271,9 @@ function WatchlistView({ onSelectFund, onNotify }) {
         {showResults && (
           <div className="apple-search-results">
             {isSearching ? (
-              <div className="apple-empty-inline">正在检索公募基金库...</div>
+              <div className="apple-empty-inline">{t('wl.searchingLibrary')}</div>
             ) : searchResults.length === 0 ? (
-              <div className="apple-empty-inline">未找到匹配基金</div>
+              <div className="apple-empty-inline">{t('wl.noMatch')}</div>
             ) : (
               searchResults.slice(0, 8).map((item) => {
                 const exists = funds.some((f) => f.code === item.code);
@@ -283,7 +286,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
                     <div className="stocks-row-left">
                       <div className="stocks-row-title">{item.name}</div>
                       <div className="stocks-row-sub tabular-nums">
-                        {item.code} · {item.type || '基金'}
+                        {item.code} · {item.type || t('pa.fund')}
                       </div>
                     </div>
                     <button
@@ -294,7 +297,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
                         if (!exists) handleAddToWatchlist(item.code);
                       }}
                     >
-                      {exists ? '已自选' : '+ 自选'}
+                      {exists ? t('wl.watching') : t('wl.addWatch')}
                     </button>
                   </div>
                 );
@@ -308,10 +311,10 @@ function WatchlistView({ onSelectFund, onNotify }) {
           <div className="account-strip" style={{ flex: 1 }}>
             <button
               type="button"
-              className={`account-tab ${selectedGroup === '全部' ? 'active' : ''}`}
-              onClick={() => setSelectedGroup('全部')}
+              className={`account-tab ${selectedGroup === ALL_GROUP_SENTINEL ? 'active' : ''}`}
+              onClick={() => setSelectedGroup(ALL_GROUP_SENTINEL)}
             >
-              全部
+              {t('portfolio.account.allShort')}
             </button>
             {groups.map((g) => (
               <button
@@ -327,7 +330,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       removeGroup(g);
-                      setSelectedGroup('全部');
+                      setSelectedGroup(ALL_GROUP_SENTINEL);
                     }}
                   >
                     <X size={12} />
@@ -339,7 +342,7 @@ function WatchlistView({ onSelectFund, onNotify }) {
               type="button"
               className="account-add-btn"
               onClick={() => setShowAddGroup((v) => !v)}
-              aria-label="新增分组"
+              {...{ 'aria-label': t('wl.newGroup') }}
             >
               <Plus size={15} />
             </button>
@@ -352,13 +355,13 @@ function WatchlistView({ onSelectFund, onNotify }) {
               type="text"
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
-              placeholder="输入自选分组名（如：红利、科技）"
+              {...{ placeholder: t('wl.groupPlaceholder') }}
               maxLength={12}
               autoFocus
             />
-            <button type="submit" className="apple-pill-primary">添加</button>
+            <button type="submit" className="apple-pill-primary">{t('acc.add')}</button>
             <button type="button" className="apple-pill-ghost" onClick={() => setShowAddGroup(false)}>
-              取消
+              {t('acc.cancel')}
             </button>
           </form>
         )}
@@ -367,22 +370,22 @@ function WatchlistView({ onSelectFund, onNotify }) {
       {/* 自选通栏列表 */}
       <section className="stocks-list-section">
         <div className="stocks-list-toolbar">
-          <span className="stocks-section-heading">自选关注 ({filteredFunds.length})</span>
+          <span className="stocks-section-heading">{t('wl.heading', { count: filteredFunds.length })}</span>
           <SegmentedControl
             layoutId="watchlist-sort-mode"
             size="sm"
             value={sortMode}
             onChange={setSortMode}
             options={[
-              { value: 'default', label: '默认' },
-              { value: 'desc', label: '涨幅' },
-              { value: 'asc', label: '跌幅' },
+              { value: 'default', label: t('wl.default') },
+              { value: 'desc', label: t('wl.gain') },
+              { value: 'asc', label: t('wl.loss') },
             ]}
           />
         </div>
 
         {filteredFunds.length === 0 ? (
-          <div className="apple-empty-inline">该分组暂无自选基金，可在上方搜索添加</div>
+          <div className="apple-empty-inline">{t('wl.emptyGroup')}</div>
         ) : (
           <div className="stocks-editorial-list">
             {filteredFunds.map((f) => {
