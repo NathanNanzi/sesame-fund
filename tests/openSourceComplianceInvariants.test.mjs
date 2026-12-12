@@ -143,8 +143,17 @@ test('开源不变量 5：src/ 无竞品词残留，AI 提示词与策略面板�
   assert.equal(aiService.includes('建议果断止损离场'), false, 'calcStopAlert 不得输出强制指令性止损文案');
   assert.ok(aiService.includes('不构成任何投资建议'), 'aiService 提示词必须显式声明不构成投资建议');
 
+  // 系统提示词已从视图里拆到独立模块（提示词不是界面文案，不参与 i18n）
+  const promptBuilder = readText('src/services/sesamePromptBuilder.js');
+  assert.ok(
+    promptBuilder.includes('不构成任何证券/基金投资建议'),
+    '芝麻系统提示词必须显式声明非投顾边界'
+  );
   const advisorView = readText('src/components/advisor/AdvisorView.jsx');
-  assert.ok(advisorView.includes('不构成任何证券/基金投资建议'), 'AdvisorView 系统提示词必须显式声明非投顾边界');
+  assert.ok(
+    advisorView.includes("from '../../services/sesamePromptBuilder'"),
+    'AdvisorView 必须从独立模块引入系统提示词'
+  );
 
   const strategyPanel = readText('src/components/strategy/StrategyPanel.jsx');
   assert.ok(strategyPanel.includes('不构成任何投资建议'), 'StrategyPanel 必须展示非投顾免责提示');
