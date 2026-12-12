@@ -16,6 +16,13 @@
  *   3. 业务配置（不含任何 Key）：localStorage `yangji-settings`
  */
 
+import {
+  WRAPPED_KEY_STORAGE_KEY,
+  isNativeKeystoreAvailable,
+  nativeDecrypt,
+  nativeEncrypt,
+} from './nativeKeystore.js';
+
 export const SECRETS_STORAGE_KEY = 'yangji-secrets-v1';
 export const VAULT_STATUS_KEY = 'yangji-keyvault-status';
 export const IDB_NAME = 'yangji-keyvault';
@@ -226,6 +233,20 @@ async function idbPut(key, value) {
   });
 }
 
+async function idbDelete(key) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // 清理失败不影响主流程
+  }
+}
+
 function markStatus(status) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(VAULT_STATUS_KEY, status);
@@ -266,11 +287,71 @@ const browserAdapter = {
   },
 };
 
+/**
+ * 混合适配器：有硬件背书就交给 Android Keystore，否则保持原来的 IndexedDB 方案。
+ *
+ * 旧数据搬迁顺序（和 API Key 搬迁同一条纪律）：**先写新的、验成功，再删旧的**。
+ * 顺序反了，一旦原生加密失败，用户唯一的那枚包装密钥就没了。
+ */
+const hybridAdapter = {
+  readWrappingKey: async () => {
+    const native = await isNativeKeystoreAvailable();
+    if (native) {
+      const wrapped =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem(WRAPPED_KEY_STORAGE_KEY)
+          : null;
+      if (wrapped) {
+        const bytes = await nativeDecrypt(wrapped);
+        if (bytes) return bytes;
+        // 硬件侧解不开（换机 / 清过 Keystore）→ 交给上层走「重新填写」
+        return null;
+      }
+      // 升级路径：旧版本把原始密钥存在 IndexedDB，把它搬进硬件后再删掉旧值
+      const legacy = await browserAdapter.readWrappingKey();
+      if (legacy) {
+        const encrypted = await nativeEncrypt(legacy);
+        if (encrypted) {
+          try {
+            localStorage.setItem(WRAPPED_KEY_STORAGE_KEY, encrypted);
+            await idbDelete(WRAPPING_KEY_ID);
+          } catch {
+            // 存储写失败就保持旧路径可用，下一次启动再试
+          }
+          return legacy;
+        }
+      }
+      return null;
+    }
+    return browserAdapter.readWrappingKey();
+  },
+
+  writeWrappingKey: async (bytes) => {
+    const native = await isNativeKeystoreAvailable();
+    if (native) {
+      const encrypted = await nativeEncrypt(bytes);
+      if (encrypted) {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(WRAPPED_KEY_STORAGE_KEY, encrypted);
+        }
+        // 确认硬件侧已落盘，再清掉明文形态的旧副本
+        await idbDelete(WRAPPING_KEY_ID);
+        return;
+      }
+      // 原生加密失败：退回 IndexedDB，宁可降级也不能让用户丢 Key
+    }
+    await browserAdapter.writeWrappingKey(bytes);
+  },
+
+  readCipher: browserAdapter.readCipher,
+  writeCipher: browserAdapter.writeCipher,
+};
+
 let vaultInstance = null;
 let hydrated = false;
 
 export function getKeyVault() {
-  if (!vaultInstance) vaultInstance = createKeyVault(browserAdapter);
+  if (!vaultInstance) vaultInstance = createKeyVault(hybridAdapter);
   return vaultInstance;
 }
 
@@ -373,4 +454,4 @@ export function stripSecrets(settings) {
   return next;
 }
 
-export const __TESTING__ = { browserAdapter, idbGet, idbPut };
+export const __TESTING__ = { browserAdapter, hybridAdapter, idbGet, idbPut, idbDelete };
