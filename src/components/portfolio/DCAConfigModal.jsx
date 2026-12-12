@@ -5,27 +5,28 @@
 import { useState, useEffect } from 'react';
 import { Sheet, Switch } from 'glisse';
 import SegmentedControl from '../ui/SegmentedControl';
+import { t, useI18n } from '../../i18n';
 import useTradeStore from '../../store/useTradeStore';
 import { syncScheduledPlanNotification } from '../../utils/notificationHelper';
 
 const DIRECTION_OPTIONS = [
-  { value: 'buy', label: '定时加仓（定投）' },
-  { value: 'sell', label: '定时减仓（分批止盈）' },
+  { value: 'buy', labelKey: 'dca.kind.buy' },
+  { value: 'sell', labelKey: 'dca.kind.sell' },
 ];
 
 const FREQUENCY_OPTIONS = [
-  { value: 'daily', label: '每日' },
-  { value: 'weekly', label: '每周' },
-  { value: 'biweekly', label: '双周' },
-  { value: 'monthly', label: '每月' },
+  { value: 'daily', labelKey: 'dca.freq.daily' },
+  { value: 'weekly', labelKey: 'dca.freq.weekly' },
+  { value: 'biweekly', labelKey: 'dca.freq.biweekly' },
+  { value: 'monthly', labelKey: 'dca.freq.monthly' },
 ];
 
 const WEEKDAY_OPTIONS = [
-  { value: 1, label: '周一' },
-  { value: 2, label: '周二' },
-  { value: 3, label: '周三' },
-  { value: 4, label: '周四' },
-  { value: 5, label: '周五' },
+  { value: 1, labelKey: 'pa.wd.mon' },
+  { value: 2, labelKey: 'pa.wd.tue' },
+  { value: 3, labelKey: 'pa.wd.wed' },
+  { value: 4, labelKey: 'pa.wd.thu' },
+  { value: 5, labelKey: 'pa.wd.fri' },
 ];
 
 const QUICK_DCA_AMOUNTS = [200, 500, 1000, 2000, 5000];
@@ -38,6 +39,8 @@ export default function DCAConfigModal({
   defaultDirection = 'buy',
   onSaved,
 }) {
+  // 订阅语言变化
+  const { locale } = useI18n();
   const { getDCAPlan, saveDCAPlan, removeDCAPlan } = useTradeStore();
   const targetAccountId =
     defaultAccountId && defaultAccountId !== 'all' ? defaultAccountId : 'alipay';
@@ -98,15 +101,23 @@ export default function DCAConfigModal({
       await syncScheduledPlanNotification(saved).catch(() => {});
     }
     onSaved?.(
-      `已保存「${fund.name}」${isSell ? '定时减仓' : '定时加仓'}计划（到点将生成待复核账单）`
+      t('dca.saved', {
+        name: fund.name,
+        kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.buyShort'),
+      })
     );
     onClose?.();
   };
 
   const handleDelete = () => {
-    if (window.confirm(`确定取消该基金的${isSell ? '定时减仓' : '定投'}计划？`)) {
+    if (window.confirm(t('dca.confirmCancel', { kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.invest') }))) {
       removeDCAPlan(fund.code, targetAccountId, direction);
-      onSaved?.(`已取消「${fund.name}」${isSell ? '定时减仓' : '定投'}计划`);
+      onSaved?.(
+        t('dca.cancelled', {
+          name: fund.name,
+          kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.invest'),
+        })
+      );
       onClose?.();
     }
   };
@@ -117,7 +128,7 @@ export default function DCAConfigModal({
       onOpenChange={(next) => {
         if (!next) onClose?.();
       }}
-      title="定时加减仓设置"
+      {...{ title: t('dca.title') }}
       closeButton
       snapPoints={[0.92]}
       fadeFromIndex={0}
@@ -131,9 +142,9 @@ export default function DCAConfigModal({
         <div className="dca-form">
           {/* 定时方向切换 */}
           <div className="dca-field">
-            <label className="dca-label">执行方向</label>
+            <label className="dca-label">{t('dca.direction')}</label>
             <SegmentedControl
-              aria-label="定时加减仓方向"
+              {...{ 'aria-label': t('dca.aria.direction') }}
               size="sm"
               fullWidth
               value={direction}
@@ -144,7 +155,7 @@ export default function DCAConfigModal({
 
           {/* 每期金额 */}
           <div className="dca-field">
-            <label className="dca-label">{isSell ? '每期计划减仓金额' : '每期定投金额'}</label>
+            <label className="dca-label">{isSell ? t('dca.amount.sell') : t('dca.amount.buy')}</label>
             <div className="trade-input-wrapper">
               <span className="trade-currency">¥</span>
               <input
@@ -154,7 +165,7 @@ export default function DCAConfigModal({
                 onChange={(e) => setAmount(e.target.value)}
                 min="10"
                 step="100"
-                placeholder="最低 10 元"
+                {...{ placeholder: t('dca.amountMin') }}
               />
             </div>
             <div className="quick-amounts">
@@ -173,9 +184,9 @@ export default function DCAConfigModal({
 
           {/* 定投周期 */}
           <div className="dca-field">
-            <label className="dca-label">定投周期</label>
+            <label className="dca-label">{t('dca.cycle')}</label>
             <SegmentedControl
-              aria-label="定投周期"
+              {...{ 'aria-label': t('dca.aria.cycle') }}
               size="sm"
               fullWidth
               value={frequency}
@@ -188,7 +199,7 @@ export default function DCAConfigModal({
           {frequency !== 'daily' && (
             <div className="dca-field">
               <label className="dca-label">
-                {frequency === 'monthly' ? '每月执行日（1 ~ 28 号）' : '每周执行日'}
+                {frequency === 'monthly' ? t('dca.dayOfMonth') : t('dca.dayOfWeek')}
               </label>
               {frequency === 'monthly' ? (
                 <div className="trade-input-wrapper">
@@ -200,7 +211,7 @@ export default function DCAConfigModal({
                     min="1"
                     max="28"
                   />
-                  <span className="input-suffix">号</span>
+                  <span className="input-suffix">{t('dca.daySuffix')}</span>
                 </div>
               ) : (
                 <div className="dca-frequency-btns">
@@ -211,7 +222,7 @@ export default function DCAConfigModal({
                       className={`dca-freq-btn ${dayOfWeek === opt.value ? 'active' : ''}`}
                       onClick={() => setDayOfWeek(opt.value)}
                     >
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </button>
                   ))}
                 </div>
@@ -221,7 +232,7 @@ export default function DCAConfigModal({
 
           {/* 触发时间（15:00 截点前提醒并自动生成待确认账单） */}
           <div className="dca-field">
-            <label className="dca-label">触发提醒时间（建议 14:30，15:00 截点前）</label>
+            <label className="dca-label">{t('dca.triggerTime')}</label>
             <div className="trade-input-wrapper">
               <input
                 type="time"
@@ -235,11 +246,13 @@ export default function DCAConfigModal({
           {/* 启用开关 */}
           <div className="dca-toggle-field">
             <div className="dca-toggle-text">
-              <span className="dca-label">启用{isSell ? '定时减仓' : '定时加仓'}计划</span>
-              <span className="dca-toggle-sub">到点自动生成待确认模拟账单并推送本地通知复核</span>
+              <span className="dca-label">
+                {t('dca.enable')} · {isSell ? t('dca.kind.sellShort') : t('dca.kind.buyShort')}
+              </span>
+              <span className="dca-toggle-sub">{t('dca.toggleSub')}</span>
             </div>
             <Switch
-              aria-label="启用定时计划"
+              {...{ 'aria-label': t('dca.enable') }}
               checked={isActive}
               onCheckedChange={setIsActive}
             />
@@ -249,14 +262,14 @@ export default function DCAConfigModal({
           <div className="dca-preview">
             <div className="preview-row">
               <span className="preview-label">
-                {isSell ? '预估每期赎回费（满7天 0.5%）' : '预估每期申购费（0.15%）'}
+                {isSell ? t('dca.feeEstimateSell') : t('dca.feeEstimateBuy')}
               </span>
               <span className="preview-value tabular-nums">¥{estFee.toFixed(2)}</span>
             </div>
             <div className="preview-row preview-row-highlight">
-              <span className="preview-label">{isSell ? '预计年化减仓规模' : '预计年化投入'}</span>
+              <span className="preview-label">{isSell ? t('dca.annualSell') : t('dca.annualBuy')}</span>
               <span className="preview-value text-accent tabular-nums">
-                ¥{annualTotal.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}
+                ¥{annualTotal.toLocaleString(locale, { maximumFractionDigits: 0 })}
               </span>
             </div>
           </div>
@@ -269,11 +282,17 @@ export default function DCAConfigModal({
               disabled={numAmount < 10}
               onClick={handleSave}
             >
-              {existingPlan ? `更新${isSell ? '定时减仓' : '定投'}计划` : `创建${isSell ? '定时减仓' : '定投'}计划`}
+              {existingPlan
+                ? t('dca.updatePlan', {
+                    kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.invest'),
+                  })
+                : t('dca.createPlan', {
+                    kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.invest'),
+                  })}
             </button>
             {existingPlan && (
               <button type="button" className="trade-submit-btn btn-delete" onClick={handleDelete}>
-                取消{isSell ? '定时减仓' : '定投'}计划
+                {t('dca.cancelPlan', { kind: isSell ? t('dca.kind.sellShort') : t('dca.kind.invest') })}
               </button>
             )}
           </div>
