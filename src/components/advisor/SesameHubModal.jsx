@@ -71,6 +71,7 @@ import {
   synthesizeCleanSessionTitle,
 } from '../../utils/sesameSessionEngine';
 import { computePortfolioSummaryData } from '../../utils/fundAnalyticsCore';
+import { t, useI18n } from '../../i18n';
 import { ADVISOR_PERSONAS, getPersonaById } from '../../config/advisorPersonas';
 import { AI_PROVIDERS, getProviderById } from '../../config/aiProviders';
 import {
@@ -86,11 +87,11 @@ import { resolveIntelOfficialLinks } from '../../utils/intelSourceLinks';
 import { openExternalUrl } from '../../utils/externalLink';
 
 const HUB_TABS = [
-  { id: 'history', label: '聊天历史', icon: List },
-  { id: 'models', label: '模型设置', icon: Cpu },
-  { id: 'persona', label: '人设与记忆', icon: Fingerprint },
-  { id: 'shortcuts', label: '快捷指令', icon: Zap },
-  { id: 'tasks', label: '策略与任务', icon: ShieldCheck },
+  { id: 'history', label: t('hub.tab.chat'), icon: List },
+  { id: 'models', label: t('hub.tab.model'), icon: Cpu },
+  { id: 'persona', label: t('hub.tab.persona'), icon: Fingerprint },
+  { id: 'shortcuts', label: t('hub.tab.shortcuts'), icon: Zap },
+  { id: 'tasks', label: t('hub.tab.strategy'), icon: ShieldCheck },
 ];
 
 const SHORTCUT_ICONS = {
@@ -114,7 +115,7 @@ function formatTimeShort(ts) {
   if (isToday) {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
+  return t('hub.date', { month: d.getMonth() + 1, day: d.getDate() });
 }
 
 function isSameCalendarDay(ts, refDate) {
@@ -130,7 +131,7 @@ function isSameCalendarDay(ts, refDate) {
 export default function SesameHubModal({
   open = false,
   initialTab = 'history',
-  avatarState = { state: 'idle', tone: 'online', statusText: '在线 · 盯盘中' },
+  avatarState = { state: 'idle', tone: 'online', statusText: t('hub.online') },
   hasApiKey = false,
   scanningIntel = false,
   onClose,
@@ -140,6 +141,8 @@ export default function SesameHubModal({
   onRunIntelPatrol,
   onNotify,
 }) {
+  // 订阅语言变化：切换语言时控制中心文案即时刷新
+  useI18n();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [historySection, setHistorySection] = useState('chats'); // chats | intel | reviews
   const [selectedTopicId, setSelectedTopicId] = useState('all');
@@ -357,46 +360,51 @@ export default function SesameHubModal({
     const lbl = shortcutLabel.trim();
     const prm = shortcutPrompt.trim();
     if (!lbl || !prm) {
-      onNotify?.('请填写指令名称与执行内容');
+      onNotify?.(t('hub.shortcutMissing'));
       return;
     }
     addCustomShortcut({ label: lbl, prompt: prm });
     setShortcutLabel('');
     setShortcutPrompt('');
     setShowAddShortcut(false);
-    onNotify?.(`已添加快捷指令「${lbl}」`);
+    onNotify?.(t('hub.shortcutAdded', { label: lbl }));
   };
 
   const handleQuickSwitchProvider = (pid) => {
     settings.selectProvider(pid);
     const meta = getProviderById(pid);
     const savedModel = settings.providerConfigs?.[pid]?.model || meta.defaultModel;
-    onNotify?.(`已切换模型：${meta.name} · ${savedModel}`);
+    onNotify?.(t('hub.modelSwitched', { provider: meta.name, model: savedModel }));
   };
 
   const handleCreateTopic = (e) => {
     e.preventDefault();
     const created = addCustomTopic(newTopicInput);
     if (!created) {
-      onNotify?.('请输入专题名称');
+      onNotify?.(t('hub.topicNeedName'));
       return;
     }
     setSelectedTopicId(created.id);
     setNewTopicInput('');
     setShowTopicEditor(false);
-    onNotify?.(`已新建专题「${created.label}」`);
+    onNotify?.(t('hub.topicCreated', { label: created.label }));
   };
 
   const handleAddRule = (e) => {
     e.preventDefault();
     const parsed = addClassificationRule(newRuleInput);
     if (!parsed) {
-      onNotify?.('请按类似“聊到美债、纳指的都归进海外配置”的句式告诉芝麻');
+      onNotify?.(t('hub.ruleExample'));
       return;
     }
     setNewRuleInput('');
     setShowRuleEditor(false);
-    onNotify?.(`已记住规则：命中「${parsed.keywords.join(' / ')}」自动归入「${parsed.topicLabel}」`);
+    onNotify?.(
+      t('hub.ruleSaved', {
+        keywords: parsed.keywords.join(' / '),
+        topic: parsed.topicLabel,
+      })
+    );
   };
 
   const handleGenerateCurrentReview = () => {
@@ -414,13 +422,13 @@ export default function SesameHubModal({
       pnlScopeLabel: aggregated.pnlScopeLabel,
       operations: aggregated.operations,
     });
-    onNotify?.(`已生成「${card.title}」复盘档案`);
+    onNotify?.(t('hub.reviewGenerated', { title: card.title }));
   };
 
   const renderSessionRow = (s) => {
     const isCurrent = s.id === activeSessionId;
     const isRecorded = recordedSessionIds.has(s.id);
-    const topicLabel = s.topicMeta?.topicLabel || '日常问答';
+    const topicLabel = s.topicMeta?.topicLabel || t('hub.qa');
     return (
       <div
         key={s.id}
@@ -435,15 +443,15 @@ export default function SesameHubModal({
           }}
         >
           <span className="sesame-hub-row-copy">
-            <span className="sesame-hub-row-title">{s.displayTitle || s.title || '新对话'}</span>
-            <span className="sesame-hub-row-sub">{s.displaySummary || '空白会话'}</span>
+            <span className="sesame-hub-row-title">{s.displayTitle || s.title || t('hub.newChat')}</span>
+            <span className="sesame-hub-row-sub">{s.displaySummary || t('hub.blankChat')}</span>
             <span className="sesame-hub-v56-meta num-tabular">
               <span className={`sesame-hub-v56-topic ${isCurrent ? 'is-accent' : ''}`}>
                 {topicLabel}
               </span>
               <span>
-                {formatTimeShort(s.updatedAt)} · {s.messages?.length || 0} 条
-                {isCurrent ? ' · 当前' : ''}
+                {t('hub.rowMeta', { time: formatTimeShort(s.updatedAt), count: s.messages?.length || 0 })}
+                {isCurrent ? t('hub.current') : ''}
               </span>
             </span>
           </span>
@@ -452,17 +460,17 @@ export default function SesameHubModal({
           <button
             type="button"
             className={`sesame-hub-v56-note-btn ${isRecorded ? 'is-done' : ''}`}
-            aria-label={`将「${s.displayTitle || '对话'}」记入今日复盘`}
-            title={isRecorded ? '已记入今日复盘' : '记入今日复盘'}
+            {...{ 'aria-label': t('hub.saveToReviewAria', { name: s.displayTitle || t('hub.chat') }) }}
+            {...{ title: isRecorded ? t('hub.savedToReview') : t('hub.saveToReview') }}
             onClick={() => {
               recordConclusionToTodayReview({
                 sessionId: s.id,
-                title: s.displayTitle || s.title || '对话结论',
-                conclusion: s.displaySummary || s.displayTitle || '重要讨论结论',
+                title: s.displayTitle || s.title || t('hub.conclusion'),
+                conclusion: s.displaySummary || s.displayTitle || t('hub.importantConclusion'),
                 pnlAmount: portfolioSnapshot?.totalDayProfit || 0,
                 pnlPct: portfolioSnapshot?.totalDayProfitPct || 0,
               });
-              onNotify?.('已记入今日复盘档案');
+              onNotify?.(t('hub.savedToReviewArchive'));
             }}
           >
             {isRecorded ? <BookmarkCheck size={15} strokeWidth={2} /> : <BookmarkPlus size={15} strokeWidth={2} />}
@@ -470,7 +478,7 @@ export default function SesameHubModal({
           <button
             type="button"
             className="sesame-hub-row-del"
-            aria-label={`删除会话 ${s.displayTitle || s.title || '新对话'}`}
+            {...{ 'aria-label': t('hub.deleteChatAria', { name: s.displayTitle || s.title || t('hub.newChat') }) }}
             onClick={() => deleteSession(s.id)}
           >
             <Trash2 size={14} strokeWidth={2} />
@@ -485,7 +493,7 @@ export default function SesameHubModal({
       className="sesame-hub-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="芝麻控制中心"
+      {...{ 'aria-label': t('hub.title') }}
       onTouchStart={(e) => {
         if (e.target?.closest?.('input[type="range"], .proactive-range-slider')) {
           edgeSwipeRef.current.active = false;
@@ -516,7 +524,7 @@ export default function SesameHubModal({
           type="button"
           className="sesame-hub-circle-btn spring-press"
           onClick={onClose}
-          aria-label="返回"
+          {...{ 'aria-label': t('hub.back') }}
         >
           <ChevronLeft size={22} strokeWidth={2.2} />
         </button>
@@ -528,8 +536,8 @@ export default function SesameHubModal({
             onNewChat?.();
             onClose?.();
           }}
-          aria-label="新建芝麻对话"
-          title="新建对话"
+          {...{ 'aria-label': t('hub.newSesameChat') }}
+          {...{ title: t('hub.newChat') }}
         >
           <Plus size={20} strokeWidth={2.2} />
         </button>
@@ -547,19 +555,19 @@ export default function SesameHubModal({
             active={open}
             onEditClick={() => setActiveTab('persona')}
           />
-          <h2 className="sesame-hub-name">芝麻</h2>
+          <h2 className="sesame-hub-name">{t('sa.name')}</h2>
           <p className="sesame-hub-status">
             <span className={`sesame-live-dot tone-${avatarState.tone}`} aria-hidden="true" />
             <span>
               {hasApiKey
                 ? `${avatarState.statusText} · ${providerMeta.name}`
-                : '在线 · 本机量化查账引擎'}
+                : t('hub.engine')}
             </span>
           </p>
         </div>
 
         {/* 5 图标液态玻璃分栏胶囊（对标参考图布局） */}
-        <div className="sesame-hub-seg-bar" role="tablist" aria-label="芝麻功能分栏">
+        <div className="sesame-hub-seg-bar" role="tablist" {...{ 'aria-label': t('hub.tabsAria') }}>
           {HUB_TABS.map((tab) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
@@ -585,7 +593,7 @@ export default function SesameHubModal({
           {activeTab === 'history' && (
             <div className="sesame-hub-panel">
               {/* 三段式分流控制器 */}
-              <div className="sesame-hub-v56-seg" role="tablist" aria-label="会话与档案分流">
+              <div className="sesame-hub-v56-seg" role="tablist" {...{ 'aria-label': t('hub.tabSwitchAria') }}>
                 <button
                   type="button"
                   role="tab"
@@ -593,7 +601,7 @@ export default function SesameHubModal({
                   className={`sesame-hub-v56-seg-btn ${historySection === 'chats' ? 'is-active' : ''}`}
                   onClick={() => setHistorySection('chats')}
                 >
-                  <span>对话</span>
+                  <span>{t('hub.chat')}</span>
                   <span className="sesame-hub-v56-count num-tabular">{normalSessions.length}</span>
                 </button>
                 <button
@@ -603,7 +611,7 @@ export default function SesameHubModal({
                   className={`sesame-hub-v56-seg-btn ${historySection === 'intel' ? 'is-active' : ''}`}
                   onClick={() => setHistorySection('intel')}
                 >
-                  <span>情报</span>
+                  <span>{t('hub.intel.all')}</span>
                   {unreadIntelCount > 0 ? (
                     <span className="sesame-hub-v56-unread num-tabular">{unreadIntelCount}</span>
                   ) : (
@@ -617,7 +625,7 @@ export default function SesameHubModal({
                   className={`sesame-hub-v56-seg-btn ${historySection === 'reviews' ? 'is-active' : ''}`}
                   onClick={() => setHistorySection('reviews')}
                 >
-                  <span>复盘</span>
+                  <span>{t('hub.tab.review')}</span>
                   <span className="sesame-hub-v56-count num-tabular">{(reviewArchives || []).length}</span>
                 </button>
               </div>
@@ -625,7 +633,7 @@ export default function SesameHubModal({
               {/* ---------- 子视图 1：自由对话（混合专题 + 一句话规则 + 草稿折叠） ---------- */}
               {historySection === 'chats' && (
                 <>
-                  <div className="sesame-hub-v56-chips" role="group" aria-label="对话专题筛选">
+                  <div className="sesame-hub-v56-chips" role="group" {...{ 'aria-label': t('hub.topicFilterAria') }}>
                     {allTopicChips.map((chip) => {
                       const isActive = selectedTopicId === chip.id;
                       return (
@@ -641,12 +649,12 @@ export default function SesameHubModal({
                             <button
                               type="button"
                               className="sesame-hub-v56-chip-del"
-                              aria-label={`删除自定义专题 ${chip.label}`}
-                              title="删除专题"
+                              {...{ 'aria-label': t('hub.deleteTopicAria', { label: chip.label }) }}
+                              {...{ title: t('hub.deleteTopic') }}
                               onClick={() => {
                                 removeCustomTopic(chip.id);
                                 setSelectedTopicId('all');
-                                onNotify?.(`已删除专题「${chip.label}」`);
+                                onNotify?.(t('hub.topicDeleted', { label: chip.label }));
                               }}
                             >
                               <X size={11} strokeWidth={2.2} />
@@ -661,7 +669,7 @@ export default function SesameHubModal({
                       onClick={() => setShowTopicEditor((v) => !v)}
                     >
                       <Plus size={12} strokeWidth={2} />
-                      <span>专题</span>
+                      <span>{t('hub.topic')}</span>
                     </button>
                   </div>
 
@@ -672,11 +680,11 @@ export default function SesameHubModal({
                         className="sesame-hub-v56-input"
                         value={newTopicInput}
                         onChange={(e) => setNewTopicInput(e.target.value)}
-                        placeholder="输入自定义专题名，如：红利低波"
+                        {...{ placeholder: t('hub.topicPlaceholder') }}
                         maxLength={12}
                       />
                       <button type="submit" className="sesame-hub-v56-btn-primary">
-                        创建
+                        {t('hub.create')}
                       </button>
                     </form>
                   )}
@@ -687,8 +695,8 @@ export default function SesameHubModal({
                       <SlidersHorizontal size={14} strokeWidth={2} />
                       <span className="sesame-hub-v56-rule-text">
                         {classificationRules?.length > 0
-                          ? `规则：“${classificationRules[0].rawText}”`
-                          : 'AI 自动归类已开启 · 一句话教芝麻按习惯分专题'}
+                          ? t('hub.ruleLine', { text: classificationRules[0].rawText })
+                          : t('hub.autoClassify')}
                       </span>
                     </div>
                     <button
@@ -696,7 +704,7 @@ export default function SesameHubModal({
                       className="sesame-hub-v56-text-btn"
                       onClick={() => setShowRuleEditor((v) => !v)}
                     >
-                      {showRuleEditor ? '收起' : '教芝麻'}
+                      {showRuleEditor ? t('hub.collapse') : t('hub.teach')}
                     </button>
                   </div>
 
@@ -708,10 +716,10 @@ export default function SesameHubModal({
                           className="sesame-hub-v56-input"
                           value={newRuleInput}
                           onChange={(e) => setNewRuleInput(e.target.value)}
-                          placeholder="例：聊到美债、纳指的都归进海外配置"
+                          {...{ placeholder: t('hub.rulePlaceholder') }}
                         />
                         <button type="submit" className="sesame-hub-v56-btn-primary">
-                          记住
+                          {t('hub.rememberRule')}
                         </button>
                       </form>
                       {classificationRules?.length > 0 && (
@@ -719,12 +727,12 @@ export default function SesameHubModal({
                           {classificationRules.map((r) => (
                             <div key={r.id} className="sesame-hub-v56-rule-item">
                               <span>
-                                命中「{r.keywords.join(' / ')}」→ {r.topicLabel}
+                                {t('hub.ruleMatch', { keywords: r.keywords.join(' / '), topic: r.topicLabel })}
                               </span>
                               <button
                                 type="button"
                                 className="sesame-hub-row-del"
-                                aria-label="删除规则"
+                                {...{ 'aria-label': t('hub.deleteRule') }}
                                 onClick={() => removeClassificationRule(r.id)}
                               >
                                 <X size={13} strokeWidth={2} />
@@ -738,7 +746,7 @@ export default function SesameHubModal({
 
                   {groupedSessions.today.length > 0 && (
                     <div className="sesame-hub-group">
-                      <div className="sesame-hub-group-label">今天</div>
+                      <div className="sesame-hub-group-label">{t('hub.group.today')}</div>
                       <div className="sesame-hub-list">
                         {groupedSessions.today.map(renderSessionRow)}
                       </div>
@@ -747,7 +755,7 @@ export default function SesameHubModal({
 
                   {groupedSessions.earlier.length > 0 && (
                     <div className="sesame-hub-group">
-                      <div className="sesame-hub-group-label">更早</div>
+                      <div className="sesame-hub-group-label">{t('hub.group.earlier')}</div>
                       <div className="sesame-hub-list">
                         {groupedSessions.earlier.map(renderSessionRow)}
                       </div>
@@ -756,7 +764,7 @@ export default function SesameHubModal({
 
                   {groupedSessions.today.length === 0 && groupedSessions.earlier.length === 0 && (
                     <div className="sesame-hub-v56-empty">
-                      <p>当前专题下暂无对话</p>
+                      <p>{t('hub.emptyTopic')}</p>
                       <button
                         type="button"
                         className="sesame-hub-pill-action spring-press"
@@ -766,7 +774,7 @@ export default function SesameHubModal({
                         }}
                       >
                         <Plus size={13} strokeWidth={2} />
-                        <span>开启新对话</span>
+                        <span>{t('hub.startNewChat')}</span>
                       </button>
                     </div>
                   )}
@@ -782,7 +790,7 @@ export default function SesameHubModal({
                         >
                           <ChevronsUpDown size={14} strokeWidth={2} />
                           <span className="num-tabular">
-                            已自动折叠 {draftSessions.length} 条未完成草稿（≤2 条）
+                            {t('hub.draftsFolded', { count: draftSessions.length })}
                           </span>
                         </button>
                         <button
@@ -791,10 +799,10 @@ export default function SesameHubModal({
                           onClick={() => {
                             const removed = cleanupIncompleteDrafts();
                             setDraftsExpanded(false);
-                            onNotify?.(`已清理 ${removed} 条未完成短草稿`);
+                            onNotify?.(t('hub.draftsCleaned', { count: removed }));
                           }}
                         >
-                          一键清理
+                          {t('hub.cleanup')}
                         </button>
                       </div>
                       {draftsExpanded && (
@@ -813,9 +821,9 @@ export default function SesameHubModal({
                   <div className="sesame-hub-v56-subbar">
                     <div className="sesame-hub-v56-chips">
                       {[
-                        { id: 'all', label: '全部情报' },
-                        { id: 'portfolio', label: '持仓相关' },
-                        { id: 'linked', label: '已转对话' },
+                        { id: 'all', label: t('hub.intel.all') },
+                        { id: 'portfolio', label: t('hub.intel.holding') },
+                        { id: 'linked', label: t('hub.intel.converted') },
                       ].map((f) => (
                         <button
                           key={f.id}
@@ -833,10 +841,10 @@ export default function SesameHubModal({
                         className="sesame-hub-v56-text-btn"
                         onClick={() => {
                           markAllIntelRead();
-                          onNotify?.('已全部标为已读');
+                          onNotify?.(t('hub.intel.allRead'));
                         }}
                       >
-                        全部已读
+                        {t('hub.markAllRead')}
                       </button>
                     )}
                   </div>
@@ -890,13 +898,13 @@ export default function SesameHubModal({
                               <div className="sesame-hub-v56-intel-extra">
                                 {item.rawSnippet && (
                                   <div className="sesame-hub-v56-intel-extra-line">
-                                    <strong>一手原文摘录：</strong>
+                                    <strong>{t('hub.excerpt')}</strong>
                                     <span>{item.rawSnippet}</span>
                                   </div>
                                 )}
                                 {item.pricedIn?.detail && (
                                   <div className="sesame-hub-v56-intel-extra-line num-tabular">
-                                    <strong>盘面快照：</strong>
+                                    <strong>{t('hub.snapshot')}</strong>
                                     <span>{item.pricedIn.detail}</span>
                                   </div>
                                 )}
@@ -904,7 +912,7 @@ export default function SesameHubModal({
                             )}
                             <div className="sesame-hub-v56-intel-meta-row">
                               <span className="sesame-hub-v56-cat-tag">
-                                {item.noticeCategory || '盘中快评'}
+                                {item.noticeCategory || t('hub.intel.intraday')}
                               </span>
                               <button
                                 type="button"
@@ -912,7 +920,7 @@ export default function SesameHubModal({
                                 onClick={toggleExpand}
                                 aria-expanded={isExpanded}
                               >
-                                <span>{isExpanded ? '收起全文' : '展开全文'}</span>
+                                <span>{isExpanded ? t('hub.collapseFull') : t('hub.expandFull')}</span>
                                 {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                               </button>
                             </div>
@@ -924,7 +932,7 @@ export default function SesameHubModal({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="sesame-hub-v56-source-btn"
-                                    title={domainLabel ? `前往${domainLabel}查看原文` : '查看原文'}
+                                    {...{ title: domainLabel ? t('hub.viewSourceAt', { domain: domainLabel }) : t('hub.viewSource') }}
                                     onClick={(e) => {
                                       e.preventDefault();
                                       if (!item.read) markIntelRead(item.id);
@@ -932,7 +940,7 @@ export default function SesameHubModal({
                                     }}
                                   >
                                     <ExternalLink size={12} strokeWidth={2.2} />
-                                    <span>查看原文</span>
+                                    <span>{t('hub.viewSource')}</span>
                                   </a>
                                 )}
                                 {pdfUrl && (
@@ -960,7 +968,7 @@ export default function SesameHubModal({
                                   onClose?.();
                                 }}
                               >
-                                <span>{isLinked ? '查看深聊' : '带上下文深聊'}</span>
+                                <span>{isLinked ? t('hub.deepDiveContext') : t('hub.deepDive')}</span>
                                 <ArrowRight size={13} strokeWidth={2} />
                               </button>
                             </div>
@@ -970,7 +978,7 @@ export default function SesameHubModal({
                     </div>
                   ) : (
                     <div className="sesame-hub-v56-empty">
-                      <p>暂无情报推送记录，后续盯盘与快讯将同步推送至聊天窗口并收纳于此方便复盘</p>
+                      <p>{t('hub.emptyIntel')}</p>
                       {onRunIntelPatrol && (
                         <button
                           type="button"
@@ -979,7 +987,7 @@ export default function SesameHubModal({
                           onClick={() => onRunIntelPatrol()}
                         >
                           <Radio size={13} strokeWidth={2} />
-                          <span>{scanningIntel ? '巡检中…' : '立即巡检一次情报'}</span>
+                          <span>{scanningIntel ? t('hub.patrolling') : t('hub.patrolNowAria')}</span>
                         </button>
                       )}
                     </div>
@@ -991,11 +999,11 @@ export default function SesameHubModal({
               {historySection === 'reviews' && (
                 <>
                   <div className="sesame-hub-v56-subbar">
-                    <div className="sesame-hub-v56-period-seg" role="tablist" aria-label="复盘周期">
+                    <div className="sesame-hub-v56-period-seg" role="tablist" {...{ 'aria-label': t('hub.reviewCycle') }}>
                       {[
-                        { id: 'daily', label: '日复盘' },
-                        { id: 'weekly', label: '周复盘' },
-                        { id: 'monthly', label: '月复盘' },
+                        { id: 'daily', label: t('hub.cycle.day') },
+                        { id: 'weekly', label: t('hub.cycle.week') },
+                        { id: 'monthly', label: t('hub.cycle.month') },
                       ].map((p) => (
                         <button
                           key={p.id}
@@ -1015,14 +1023,14 @@ export default function SesameHubModal({
                       onClick={handleGenerateCurrentReview}
                     >
                       <Plus size={13} strokeWidth={2} />
-                      <span>生成本期</span>
+                      <span>{t('hub.generateCycle')}</span>
                     </button>
                   </div>
 
                   {/* 当期汇总轻指标带 */}
                   <div className="sesame-hub-v56-metrics">
                     <div className="sesame-hub-v56-metric">
-                      <span className="sesame-hub-v56-metric-label">今日估算</span>
+                      <span className="sesame-hub-v56-metric-label">{t('hub.metric.estimate')}</span>
                       <span
                         className={`sesame-hub-v56-metric-val num-tabular ${
                           (portfolioSnapshot?.totalDayProfitPct || 0) >= 0 ? 'is-rise' : 'is-fall'
@@ -1036,15 +1044,15 @@ export default function SesameHubModal({
                       </span>
                     </div>
                     <div className="sesame-hub-v56-metric">
-                      <span className="sesame-hub-v56-metric-label">沉淀复盘</span>
+                      <span className="sesame-hub-v56-metric-label">{t('hub.metric.reviews')}</span>
                       <span className="sesame-hub-v56-metric-val num-tabular">
-                        {filteredReviews.length} 篇
+                        {filteredReviews.length} {t('hub.metric.count')}
                       </span>
                     </div>
                     <div className="sesame-hub-v56-metric">
-                      <span className="sesame-hub-v56-metric-label">收录结论</span>
+                      <span className="sesame-hub-v56-metric-label">{t('hub.metric.conclusions')}</span>
                       <span className="sesame-hub-v56-metric-val num-tabular">
-                        {filteredReviews.reduce((acc, r) => acc + (r.notes?.length || 0), 0)} 条
+                        {filteredReviews.reduce((acc, r) => acc + (r.notes?.length || 0), 0)} {t('hub.metric.rows')}
                       </span>
                     </div>
                   </div>
@@ -1077,14 +1085,14 @@ export default function SesameHubModal({
                               ))}
                             </div>
                             <div className="sesame-hub-v56-intel-summary">
-                              芝麻点评：{rev.aiComment}
+                              {t('hub.aiComment', { comment: rev.aiComment })}
                             </div>
                             <div className="sesame-hub-v56-intel-foot">
                               <span className="sesame-hub-v56-cat-tag num-tabular">
                                 {rev.pnlScopeLabel ? `${rev.pnlScopeLabel} · ` : ''}
                                 {rev.notes?.length > 0
-                                  ? `含 ${rev.notes.length} 条对话摘录`
-                                  : '结构化归档'}
+                                  ? t('hub.reviewNotes', { count: rev.notes.length })
+                                  : t('hub.archive')}
                               </span>
                               <button
                                 type="button"
@@ -1094,7 +1102,7 @@ export default function SesameHubModal({
                                   onClose?.();
                                 }}
                               >
-                                {hasLinked ? '继续追问 →' : '点进追问 →'}
+                                {hasLinked ? t('hub.followUp') : t('hub.openFollowUp')}
                               </button>
                             </div>
                           </div>
@@ -1103,14 +1111,14 @@ export default function SesameHubModal({
                     </div>
                   ) : (
                     <div className="sesame-hub-v56-empty">
-                      <p>还没有本期复盘档案，点击右上角「生成本期」或在对话列表一键「记入今日复盘」</p>
+                      <p>{t('hub.emptyReviews')}</p>
                       <button
                         type="button"
                         className="sesame-hub-pill-action spring-press"
                         onClick={handleGenerateCurrentReview}
                       >
                         <Plus size={13} strokeWidth={2} />
-                        <span>生成第一篇复盘</span>
+                        <span>{t('hub.generateFirst')}</span>
                       </button>
                     </div>
                   )}
@@ -1123,7 +1131,7 @@ export default function SesameHubModal({
           {activeTab === 'models' && (
             <div className="sesame-hub-panel">
               <div className="sesame-hub-sec-head">
-                <span className="sesame-hub-sec-title">当前模型服务</span>
+                <span className="sesame-hub-sec-title">{t('hub.currentModel')}</span>
                 <button
                   type="button"
                   className="sesame-hub-pill-action spring-press"
@@ -1133,7 +1141,7 @@ export default function SesameHubModal({
                   }}
                 >
                   <Settings2 size={13} strokeWidth={2.2} />
-                  <span>详细配置</span>
+                  <span>{t('hub.detailConfig')}</span>
                 </button>
               </div>
 
@@ -1151,14 +1159,16 @@ export default function SesameHubModal({
                   </span>
                   <div className="sesame-hub-row-copy">
                     <span className="sesame-hub-row-title">
-                      {hasApiKey ? `${providerMeta.name} · ${settings.model}` : '未配置大模型 API Key'}
+                      {hasApiKey
+                ? t('hub.providerLine', { provider: providerMeta.name, model: settings.model })
+                : t('hub.noKey')}
                     </span>
                     <span className="sesame-hub-row-sub">
                       {hasApiKey
                         ? settings.visionModel
-                          ? `识图模型：${settings.visionModel}`
-                          : '点击管理 API Key、拉取最新模型与测速'
-                        : '点击粘贴 DeepSeek / MiniMax / 通义 / Gemini Key'}
+                          ? t('hub.visionModel', { model: settings.visionModel })
+                          : t('hub.manageKey')
+                        : t('hub.pasteKey')}
                     </span>
                   </div>
                 </div>
@@ -1167,7 +1177,7 @@ export default function SesameHubModal({
 
               {configuredProviders.length > 0 && (
                 <div className="sesame-hub-group">
-                  <div className="sesame-hub-group-label">已配 Key 厂商 · 一键秒切</div>
+                  <div className="sesame-hub-group-label">{t('hub.keyedProviders')}</div>
                   <div className="sesame-hub-chip-grid">
                     {configuredProviders.map((p) => {
                       const active = p.id === settings.providerId;
@@ -1192,18 +1202,18 @@ export default function SesameHubModal({
               )}
 
               <div className="sesame-hub-group">
-                <div className="sesame-hub-group-label">芝麻默认查账账户视角</div>
+                <div className="sesame-hub-group-label">{t('hub.accountPerspective')}</div>
                 <div className="sesame-hub-account-pills">
                   <button
                     type="button"
                     className={`sesame-hub-acc-chip spring-press ${selectedAccountId === 'all' ? 'is-selected' : ''}`}
                     onClick={() => {
                       selectAccount('all');
-                      onNotify?.('芝麻查账视角：全部账户');
+                      onNotify?.(t('hub.accountAll'));
                     }}
                   >
                     <Wallet size={13} />
-                    <span>全部账户</span>
+                    <span>{t('portfolio.account.all')}</span>
                   </button>
                   {accounts.map((acc) => (
                     <button
@@ -1212,12 +1222,12 @@ export default function SesameHubModal({
                       className={`sesame-hub-acc-chip spring-press ${selectedAccountId === acc.id ? 'is-selected' : ''}`}
                       onClick={() => {
                         selectAccount(acc.id);
-                        onNotify?.(`芝麻查账视角：${acc.name}`);
+                        onNotify?.(t('hub.accountOne', { name: acc.name }));
                       }}
                     >
                       <span>{acc.name}</span>
-                      {acc.role === 'real' && <em className="sesame-role-tag is-real">实</em>}
-                      {acc.role === 'sim' && <em className="sesame-role-tag is-sim">模</em>}
+                      {acc.role === 'real' && <em className="sesame-role-tag is-real">{t('portfolio.account.roleReal')}</em>}
+                      {acc.role === 'sim' && <em className="sesame-role-tag is-sim">{t('portfolio.account.roleSim')}</em>}
                     </button>
                   ))}
                 </div>
@@ -1229,7 +1239,7 @@ export default function SesameHubModal({
           {activeTab === 'persona' && (
             <div className="sesame-hub-panel">
               <div className="sesame-hub-sec-head">
-                <span className="sesame-hub-sec-title">芝麻人设风格</span>
+                <span className="sesame-hub-sec-title">{t('hub.personaStyle')}</span>
                 <span className="sesame-hub-sec-meta">{activePersona.name}</span>
               </div>
 
@@ -1243,7 +1253,7 @@ export default function SesameHubModal({
                       className={`sesame-hub-option-card spring-press ${selected ? 'is-selected' : ''}`}
                       onClick={() => {
                         proactive.setPersonaId(p.id);
-                        onNotify?.(`芝麻人设已切换为「${p.name}」`);
+                        onNotify?.(t('hub.personaSwitched', { name: p.name }));
                       }}
                     >
                       <div className="sesame-hub-option-top">
@@ -1259,9 +1269,9 @@ export default function SesameHubModal({
               <div className="sesame-hub-group">
                 <div className="sesame-hub-sec-head">
                   <span className="sesame-hub-sec-title">
-                    个人长期记忆（{memories.length}）
+                    {t('hub.memoryTitle', { count: memories.length })}
                   </span>
-                  <span className="sesame-hub-sec-meta">每轮自动注入 · 支持长文本</span>
+                  <span className="sesame-hub-sec-meta">{t('hub.memoryMeta')}</span>
                 </div>
                 <MemoryManagerPanel onNotify={onNotify} compact />
               </div>
@@ -1273,7 +1283,7 @@ export default function SesameHubModal({
             <div className="sesame-hub-panel">
               <div className="sesame-hub-sec-head">
                 <span className="sesame-hub-sec-title">
-                  已启用 {enabledShortcutCount} 项快捷指令
+                  {t('hub.shortcutsEnabled', { count: enabledShortcutCount })}
                 </span>
                 <div className="sesame-hub-head-btns">
                   <button
@@ -1282,16 +1292,16 @@ export default function SesameHubModal({
                     onClick={() => setShowAddShortcut((v) => !v)}
                   >
                     <Plus size={13} strokeWidth={2.3} />
-                    <span>{showAddShortcut ? '收起' : '自定义'}</span>
+                    <span>{showAddShortcut ? t('hub.collapse') : t('hub.custom')}</span>
                   </button>
                   <button
                     type="button"
                     className="sesame-hub-icon-ghost"
-                    title="恢复默认指令"
-                    aria-label="恢复默认指令"
+                    {...{ title: t('hub.restoreDefaults') }}
+                    {...{ 'aria-label': t('hub.restoreDefaults') }}
                     onClick={() => {
                       resetShortcuts();
-                      onNotify?.('已恢复默认快捷指令');
+                      onNotify?.(t('hub.defaultsRestored'));
                     }}
                   >
                     <RotateCcw size={14} />
@@ -1300,7 +1310,7 @@ export default function SesameHubModal({
               </div>
 
               <p className="sesame-hub-hint">
-                开启的指令会收纳在聊天输入框右上角轻浮窗中，随手一点直达，不遮挡对话。
+                {t('hub.shortcutsHint')}
               </p>
 
               {showAddShortcut && (
@@ -1310,7 +1320,7 @@ export default function SesameHubModal({
                     className="sesame-hub-input"
                     value={shortcutLabel}
                     onChange={(e) => setShortcutLabel(e.target.value)}
-                    placeholder="指令名称（如：收盘复盘）"
+                    {...{ placeholder: t('hub.shortcutNamePlaceholder') }}
                     maxLength={14}
                   />
                   <textarea
@@ -1318,11 +1328,11 @@ export default function SesameHubModal({
                     className="sesame-hub-textarea"
                     value={shortcutPrompt}
                     onChange={(e) => setShortcutPrompt(e.target.value)}
-                    placeholder="点击后自动发给芝麻的提示词..."
+                    {...{ placeholder: t('hub.shortcutPromptPlaceholder') }}
                     maxLength={320}
                   />
                   <button type="submit" className="sesame-hub-save-btn is-full spring-press">
-                    保存并加入快捷栏
+                    {t('hub.saveToBar')}
                   </button>
                 </form>
               )}
@@ -1346,14 +1356,14 @@ export default function SesameHubModal({
                           <button
                             type="button"
                             className="sesame-hub-row-del"
-                            aria-label={`删除自定义指令 ${sc.label}`}
+                            {...{ 'aria-label': t('hub.deleteShortcutAria', { label: sc.label }) }}
                             onClick={() => removeShortcut(sc.id)}
                           >
                             <Trash2 size={14} />
                           </button>
                         )}
                         <Switch
-                          aria-label={`开关快捷指令 ${sc.label}`}
+                          {...{ 'aria-label': t('hub.toggleShortcutAria', { label: sc.label }) }}
                           checked={Boolean(sc.enabled)}
                           onCheckedChange={() => toggleShortcut(sc.id)}
                         />
@@ -1370,7 +1380,7 @@ export default function SesameHubModal({
             <div className="sesame-hub-panel">
               <div className="sesame-hub-sec-head">
                 <span className="sesame-hub-sec-title">
-                  {scheduledTaskTotal} 项预定任务与纪律
+                  {t('hub.scheduledTasks', { count: scheduledTaskTotal })}
                 </span>
                 <button
                   type="button"
@@ -1381,7 +1391,7 @@ export default function SesameHubModal({
                   }}
                 >
                   <BookOpen size={13} strokeWidth={2.2} />
-                  <span>策略库</span>
+                  <span>{t('hub.strategyLibrary')}</span>
                 </button>
               </div>
 
@@ -1391,7 +1401,7 @@ export default function SesameHubModal({
 
               {!isIosNative() && (
               <div className="sesame-hub-group">
-                <div className="sesame-hub-group-label">纯端侧极致后台保活与 OPPO 流体云</div>
+                <div className="sesame-hub-group-label">{t('hub.keepAliveGroup')}</div>
                 <div className="sesame-hub-list">
                   <div className="sesame-hub-row">
                     <div className="sesame-hub-row-main is-static">
@@ -1403,14 +1413,14 @@ export default function SesameHubModal({
                         <Activity size={15} />
                       </span>
                       <span className="sesame-hub-row-copy">
-                        <span className="sesame-hub-row-title">盘中常驻盯盘保活（前台服务 + WorkManager）</span>
+                        <span className="sesame-hub-row-title">{t('hub.keepAliveTitleFull')}</span>
                         <span className="sesame-hub-row-sub">
-                          纯端侧零云端：切后台保持实时流体云胶囊 + 15分钟 WorkManager 兜底巡检
+                          {t('hub.fluidDesc')}
                         </span>
                       </span>
                     </div>
                     <Switch
-                      aria-label="盘中常驻盯盘保活"
+                      {...{ 'aria-label': t('hub.keepAliveTitle') }}
                       checked={Boolean(proactive.backgroundWatchEnabled)}
                       onCheckedChange={async (checked) => {
                         proactive.updateProactiveSettings({ backgroundWatchEnabled: checked });
@@ -1419,10 +1429,10 @@ export default function SesameHubModal({
                           await syncBackgroundWatchdog(
                             buildNativeWatchdogPolicySnapshot(useProactiveStore.getState())
                           );
-                          onNotify?.('已开启盘中端侧保活与 15 分钟后台兜底巡检');
+                          onNotify?.(t('hub.keepAliveOn'));
                         } else {
                           await stopPersistentMarketWatch();
-                          onNotify?.('已关闭盘中常驻前台保活（保留普通定时兜底）');
+                          onNotify?.(t('hub.keepAliveOff'));
                         }
                       }}
                     />
@@ -1438,15 +1448,15 @@ export default function SesameHubModal({
                         <Cloud size={15} />
                       </span>
                       <span className="sesame-hub-row-copy">
-                        <span className="sesame-hub-row-title">流体云实时胶囊（Android 16）</span>
+                        <span className="sesame-hub-row-title">{t('hub.fluidTitle')}</span>
                         <span className="sesame-hub-row-sub">
                           {!fluidCap?.isNative
-                            ? '安卓客户端任务/盯盘期间自动挂流体云并后台保活，完成后提醒点开'
+                            ? t('hub.fluidDesc')
                             : fluidCap.supported && fluidCap.canPostPromoted
-                              ? '已授权就绪 · 切后台自动进流体云胶囊，完成后点开直达结果'
+                              ? t('hub.fluidReady')
                               : fluidCap.supported
-                                ? '系统支持流体云，请点击右侧开启「实时活动/流体云」授权'
-                                : `当前系统 API ${fluidCap.sdkInt || '-'} · 自动降级为高优后台进度通知`}
+                                ? t('hub.fluidNeedAuth')
+                                : t('hub.fluidFallback', { sdk: fluidCap.sdkInt || '-' })}
                         </span>
                       </span>
                     </div>
@@ -1456,10 +1466,10 @@ export default function SesameHubModal({
                         className="sesame-hub-pill-action spring-press"
                         onClick={async () => {
                           const ok = await openFluidCloudSettings();
-                          if (!ok) onNotify?.('请在系统「设置 → 通知 → 流体云/实时活动」中允许芝麻养基');
+                          if (!ok) onNotify?.(t('hub.fluidAllow'));
                         }}
                       >
-                        <span>去授权</span>
+                        <span>{t('hub.goAuth')}</span>
                       </button>
                     )}
                   </div>
@@ -1474,13 +1484,13 @@ export default function SesameHubModal({
                         <BatteryCharging size={15} />
                       </span>
                       <span className="sesame-hub-row-copy">
-                        <span className="sesame-hub-row-title">电池优化豁免与后台自启</span>
+                        <span className="sesame-hub-row-title">{t('hub.batteryTitle')}</span>
                         <span className="sesame-hub-row-sub">
                           {!fluidCap?.isNative
-                            ? '在安卓真机上豁免省电限制，可大幅提升退后台熄屏送达率'
+                            ? t('hub.batteryDesc')
                             : fluidCap.ignoringBatteryOptimizations
-                              ? '已加入系统电池优化白名单 · 退后台熄屏保活已就绪'
-                              : '尚未豁免省电限制 · 建议允许「无限制」防止熄屏冻结'}
+                              ? t('hub.batteryReady')
+                              : t('hub.batteryNeed')}
                         </span>
                       </span>
                     </div>
@@ -1490,10 +1500,10 @@ export default function SesameHubModal({
                         className="sesame-hub-pill-action spring-press"
                         onClick={async () => {
                           const ok = await openBatteryOptimizationSettings();
-                          if (!ok) onNotify?.('请到「设置 → 电池 → 应用耗电管理」中设为允许完全后台行为');
+                          if (!ok) onNotify?.(t('hub.batteryAllow'));
                         }}
                       >
-                        <span>去豁免</span>
+                        <span>{t('hub.goExempt')}</span>
                       </button>
                     )}
                   </div>
@@ -1502,7 +1512,7 @@ export default function SesameHubModal({
               )}
 
               <div className="sesame-hub-group">
-                <div className="sesame-hub-group-label">主动巡检与盘尾提醒</div>
+                <div className="sesame-hub-group-label">{t('hub.patrolGroup')}</div>
                 <div className="sesame-hub-list">
                   <div className="sesame-hub-row">
                     <div className="sesame-hub-row-main is-static">
@@ -1510,11 +1520,13 @@ export default function SesameHubModal({
                         <Radio size={15} className={scanningIntel ? 'apple-spin' : ''} />
                       </span>
                       <span className="sesame-hub-row-copy">
-                        <span className="sesame-hub-row-title">5 路一手金融情报巡检</span>
+                        <span className="sesame-hub-row-title">{t('hub.intelPatrolTitle')}</span>
                         <span className="sesame-hub-row-sub">
                           {proactive.intelEnabled
-                            ? `已启用 · 今日 AI 润色 ${getTodayProactiveStats(proactive).aiBriefUsedToday}/${proactive.aiBriefDailyBudget ?? 2}`
-                            : '当前已关闭（可在设置中开启）'}
+                            ? t('hub.patrolEnabled', {
+                  count: `${getTodayProactiveStats(proactive).aiBriefUsedToday}/${proactive.aiBriefDailyBudget ?? 2}`,
+                })
+                            : t('hub.patrolOff')}
                         </span>
                       </span>
                     </div>
@@ -1527,7 +1539,7 @@ export default function SesameHubModal({
                         onRunIntelPatrol?.();
                       }}
                     >
-                      <span>{scanningIntel ? '巡检中' : '立即巡检'}</span>
+                      <span>{scanningIntel ? t('hub.patrolling2') : t('hub.patrolNow')}</span>
                     </button>
                   </div>
 
@@ -1537,12 +1549,12 @@ export default function SesameHubModal({
                         <CalendarClock size={15} />
                       </span>
                       <span className="sesame-hub-row-copy">
-                        <span className="sesame-hub-row-title">交易日盘尾量化决策窗</span>
+                        <span className="sesame-hub-row-title">{t('hub.quantWindowTitle')}</span>
                         <span className="sesame-hub-row-sub">
                           {proactive.quantWindowEnabled
-                            ? `周一至周五 ${proactive.quantWindowTime || '14:35'} 准点核对`
-                            : '未开启定时通知'}
-                          {pendingOrders?.length > 0 ? ` · ${pendingOrders.length} 笔待复核单` : ''}
+                            ? t('hub.quantWindow', { time: proactive.quantWindowTime || '14:35' })
+                            : t('hub.noSchedule')}
+                          {pendingOrders?.length > 0 ? t('hub.pendingOrders', { count: pendingOrders.length }) : ''}
                         </span>
                       </span>
                     </div>
@@ -1552,7 +1564,7 @@ export default function SesameHubModal({
 
               <div className="sesame-hub-group">
                 <div className="sesame-hub-group-label">
-                  已启用策略纪律（{activeStrategies.length}）
+                  {t('hub.enabledStrategies', { count: activeStrategies.length })}
                 </div>
                 <div className="sesame-hub-list">
                   {activeStrategies.map((st) => (
@@ -1564,7 +1576,7 @@ export default function SesameHubModal({
                         <span className="sesame-hub-row-copy">
                           <span className="sesame-hub-row-title">{st.name}</span>
                           <span className="sesame-hub-row-sub">
-                            {st.category || '风控纪律'} · {st.summary}
+                            {t('hub.categoryLine', { category: st.category || t('hub.riskDiscipline'), summary: st.summary })}
                           </span>
                         </span>
                       </div>
@@ -1576,7 +1588,7 @@ export default function SesameHubModal({
               {dcaPlans.length > 0 && (
                 <div className="sesame-hub-group">
                   <div className="sesame-hub-group-label">
-                    定时加减仓计划（{dcaPlans.length}）
+                    {t('hub.dcaPlans', { count: dcaPlans.length })}
                   </div>
                   <div className="sesame-hub-list">
                     {dcaPlans.map((plan) => (
@@ -1590,7 +1602,7 @@ export default function SesameHubModal({
                               {plan.fundName || plan.fundCode}
                             </span>
                             <span className="sesame-hub-row-sub num-tabular">
-                              {plan.direction === 'sell' ? '定时减仓' : '定时加仓'} · ¥{plan.amount}
+                              {t('hub.planAmount', { side: plan.direction === 'sell' ? t('hub.trim') : t('hub.add'), amount: plan.amount })}
                             </span>
                           </span>
                         </div>
