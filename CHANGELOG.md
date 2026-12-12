@@ -8,6 +8,31 @@
 
 ---
 
+## [6.1.0] - 2026-12-13
+
+这一版把 API Key 保管的最后一层补上了：硬件背书。
+
+### 新增
+
+- **Android Keystore 硬件背书**。包装密钥不再以原始字节存在 `IndexedDB` 里，改由 `AndroidKeyStore` 生成的 AES-256 密钥包裹，私钥材料由 TEE / **StrongBox** 持有，JS 永远读不到字节。
+  - 优先申请 StrongBox（独立安全芯片），设备不支持时回退 TEE；
+  - 强制随机 IV（`setRandomizedEncryptionRequired`），杜绝 GCM nonce 复用；
+  - 不做生物识别门控——否则后台保活与定时巡检读 Key 时会弹指纹框，破坏自动化；
+  - 旧版本的明文包装密钥自动搬入硬件，顺序为「先写密文 → 确认落盘 → 再删旧的」；原生加密失败时回退 `IndexedDB`，宁可降级不让用户丢 Key；
+  - Web / iOS 行为不变（仍是 Web 层三层分离）。
+
+### 测试
+
+- 新增 9 条不变量：密文-only、升级顺序、加密失败回退、无硬件行为不变、密文解不开返回 null、安全等级记录，以及 Java 侧必须使用 `AndroidKeyStore` + `AES/GCM` + StrongBox + 随机 IV 且禁用 ECB、插件必须在 `MainActivity` 注册。
+- 测试总数 **174 → 183**。
+
+### 已知边界
+
+- 硬件背书防住：IndexedDB / 文件系统备份被拷走、adb backup、root 后直接读数据库文件；**防不住**应用进程被注入与解锁状态下的内存抓取。
+- **iOS 侧目前只到 Web 层**（IndexedDB），接 Keychain 是下一步。
+
+---
+
 ## [6.0.0] - 2026-12-13
 
 主版本号的原因只有一个：**这个产品的界面从此没有语言门槛**。
