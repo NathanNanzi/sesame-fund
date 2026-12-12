@@ -163,11 +163,14 @@ locale.zh-CN                  语言名
 | `src/components/portfolio/ProfitAnalysisPage.jsx` | 盈亏分析（走势/分位/日历/榜单/持仓分布/重仓股穿透） |
 | `src/components/portfolio/TradeModal.jsx` | 买入/卖出弹窗（含费率、T+1 说明、惩罚费率提示） |
 | `src/components/portfolio/PortfolioPanel.jsx` | 基金详情内的持仓面板（市值卡、资金账务、定投计划、历史折叠） |
+| `src/components/portfolio/HistoricalPnlModal.jsx` | 历史收益补录（日/月/年，含截图识别入口） |
+| `src/components/portfolio/DCAConfigModal.jsx` | 定投 / 定时减仓配置 |
+| `src/components/portfolio/AccountManageSheet.jsx` | 账户管理（新增、改名、换色、删除、实盘/模拟标注） |
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/components/portfolio/` 剩余弹窗：`ImportPositionModal`(71)、`ModifyPositionModal`(52)、`BatchTradeModal`(44)、`AccountManageSheet`(43)、`DCAConfigModal`(38)、`HistoricalPnlModal`(30)
+2. `src/components/portfolio/` 剩余 3 个弹窗：`ImportPositionModal`(71)、`ModifyPositionModal`(52)、`BatchTradeModal`(44)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
