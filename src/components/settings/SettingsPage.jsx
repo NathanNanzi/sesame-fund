@@ -52,6 +52,7 @@ import useProactiveStore, {
 } from '../../store/useProactiveStore';
 import useSesameStore from '../../store/useSesameStore';
 import { clampHapticIntensity, hapticLight, hapticSelection } from '../../utils/haptics';
+import { getLocale, t, useI18n } from '../../i18n';
 import { getPersonaById } from '../../config/advisorPersonas';
 import {
   AI_PROVIDERS,
@@ -65,20 +66,20 @@ import { getDisplayRefreshInfo, requestNativeMaxRefreshRate } from '../../utils/
 import { isIosNative } from '../../utils/mobileInit';
 import { exportBackupJsonFile } from '../../utils/backupExport';
 
-const SUBPAGE_TITLES = {
-  root: '设置',
-  ai: 'AI 模型服务',
-  sesame: '芝麻人设与主动交互',
-  strategies: '基金策略包',
-  accounts: '多账户管理',
-  alerts: '止盈止损与提醒',
-  haptics: '触感反馈与震动调校',
-  appearance: '外观与 120Hz 性能',
-  display: '行情与显示偏好',
-  backup: '数据备份与恢复',
+const SUBPAGE_TITLE_KEYS = {
+  root: 'set.root',
+  ai: 'set.ai',
+  sesame: 'set.sesame',
+  strategies: 'set.strategies',
+  accounts: 'set.accounts',
+  alerts: 'set.alerts',
+  haptics: 'set.haptics',
+  appearance: 'set.appearance',
+  display: 'set.display',
+  backup: 'set.backup',
 };
 
-const THEME_LABELS = { light: '浅色', dark: '深色', system: '跟随系统' };
+const THEME_LABEL_KEYS = { light: 'set.theme.light', dark: 'set.theme.dark', system: 'set.theme.system' };
 
 async function copyTextSafely(text) {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -113,6 +114,8 @@ export default function SettingsPage({
   onNotify,
   onSubPageChange,
 }) {
+  // 订阅语言变化：切换语言时设置页文案即时刷新
+  useI18n();
   const settings = useSettingsStore();
   const accounts = useAccountStore((s) => s.accounts);
   const selectedAccountId = useAccountStore((s) => s.selectedAccountId);
@@ -265,7 +268,7 @@ export default function SettingsPage({
         if (targetUrl && targetUrl !== baseUrl) setBaseUrl(targetUrl);
       }
       if (!targetKey || !targetUrl) {
-        setModelsFeedback({ ok: false, message: '请先填入 API Key 与接口地址' });
+        setModelsFeedback({ ok: false, message: t('set.err.needKey') });
         return;
       }
 
@@ -317,7 +320,9 @@ export default function SettingsPage({
   const handleCopyConsoleUrl = async () => {
     if (!activeProviderMeta.consoleUrl) return;
     const ok = await copyTextSafely(activeProviderMeta.consoleUrl);
-    onNotify?.(ok ? `已复制 ${activeProviderMeta.name} 获取 API 网址` : '复制失败');
+    onNotify?.(ok
+      ? t('set.notify.copiedUrl', { provider: activeProviderMeta.name })
+      : t('set.notify.copyFailed'));
   };
 
   const handleOpenConsoleUrl = () => {
@@ -342,9 +347,9 @@ export default function SettingsPage({
       model: cleanModel,
       visionModel: cleanVision,
     });
-    setSaveMessage({ ok: true, text: `已保存 ${activeProviderMeta.name}（${cleanModel}）` });
+    setSaveMessage({ ok: true, text: t('set.savedModel', { provider: activeProviderMeta.name, model: cleanModel }) });
     onSettingsSaved?.();
-    onNotify?.(`AI 模型已切换为 ${activeProviderMeta.name} · ${cleanModel}`);
+    onNotify?.(t('set.notify.modelSwitched', { provider: activeProviderMeta.name, model: cleanModel }));
   };
 
   const handleTestAI = async () => {
@@ -370,11 +375,11 @@ export default function SettingsPage({
     const tp = parseFloat(takeProfit);
     const sl = parseFloat(stopLoss);
     if (!Number.isFinite(tp) || tp <= 0) {
-      setAlertSavedMsg({ ok: false, text: '止盈线必须为正数（如 10）' });
+      setAlertSavedMsg({ ok: false, text: t('set.err.takeProfit') });
       return;
     }
     if (!Number.isFinite(sl) || sl >= 0) {
-      setAlertSavedMsg({ ok: false, text: '止损线必须为负数（如 -5）' });
+      setAlertSavedMsg({ ok: false, text: t('set.err.stopLoss') });
       return;
     }
 
@@ -393,20 +398,20 @@ export default function SettingsPage({
       ok: true,
       text:
         proactive.enabled && proactive.quantWindowEnabled
-          ? `已保存（${quantRes.message}）`
+          ? t('set.savedWith', { detail: quantRes.message })
           : reminderEnabled
-            ? `已保存（${reminderRes.message}）`
-            : '止盈止损与提醒已保存',
+            ? t('set.savedWith', { detail: reminderRes.message })
+            : t('set.savedAlerts'),
     });
     onSettingsSaved?.();
-    onNotify?.('止盈止损与主动提醒已保存');
+    onNotify?.(t('set.notify.alertsSaved'));
   };
 
   const backupJson = useMemo(() => {
     const payload = {
       version: 3,
       exportedAt: new Date().toISOString(),
-      app: '芝麻养基',
+      app: t('set.appName'),
       accounts,
       selectedAccountId,
       funds,
@@ -489,9 +494,9 @@ export default function SettingsPage({
     const copied = await copyTextSafely(backupJson);
     setBackupMessage({
       ok: copied,
-      text: copied ? '已复制完整备份 JSON，可粘贴到备忘录保存' : '复制失败，请手动选中复制',
+      text: copied ? t('set.backup.copiedHint') : t('set.backup.copyFailedHint'),
     });
-    if (copied) onNotify?.('已复制数据备份 JSON');
+    if (copied) onNotify?.(t('set.notify.backupCopied'));
   };
 
   const handleDownloadBackup = async () => {
@@ -508,13 +513,13 @@ export default function SettingsPage({
   const handleImportBackup = () => {
     const raw = importText.trim();
     if (!raw) {
-      setBackupMessage({ ok: false, text: '请先粘贴备份 JSON 或选择备份文件' });
+      setBackupMessage({ ok: false, text: t('set.err.noBackup') });
       return;
     }
     try {
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') {
-        setBackupMessage({ ok: false, text: '备份内容不是合法的 JSON 对象' });
+        setBackupMessage({ ok: false, text: t('set.err.badJson') });
         return;
       }
       if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
@@ -551,11 +556,11 @@ export default function SettingsPage({
         useSesameStore.getState().replaceState(parsed.sesame);
       }
       setImportText('');
-      setBackupMessage({ ok: true, text: '数据导入恢复成功' });
+      setBackupMessage({ ok: true, text: t('set.backup.restored') });
       onSettingsSaved?.();
-      onNotify?.('已恢复全部持仓与配置');
+      onNotify?.(t('set.notify.restored'));
     } catch (err) {
-      setBackupMessage({ ok: false, text: `JSON 解析失败: ${err.message}` });
+      setBackupMessage({ ok: false, text: t('set.err.jsonParse', { message: err.message }) });
     }
   };
 
@@ -565,7 +570,7 @@ export default function SettingsPage({
     const reader = new FileReader();
     reader.onload = () => {
       setImportText(String(reader.result || ''));
-      setBackupMessage({ ok: true, text: `已读取 ${file.name}，点击下方确认导入恢复` });
+      setBackupMessage({ ok: true, text: t('set.backup.fileRead', { name: file.name }) });
     };
     reader.readAsText(file);
     e.target.value = '';
@@ -582,27 +587,32 @@ export default function SettingsPage({
   const currentProviderMeta = getProviderById(settings.providerId);
   const aiRowSubtitle = settings.apiKey
     ? `${currentProviderMeta.name} · ${settings.model}`
-    : '未配置 API Key';
+    : t('set.noKey');
   const glassPercent = Math.round(((settings.glassIntensity - 0.15) / 1.1) * 100);
-  const fpsSubtitle = settings.motionFps === 'off' ? '已关闭动效' : `${settings.motionFps}Hz`;
+  const fpsSubtitle = settings.motionFps === 'off' ? t('set.fpsOff') : `${settings.motionFps}Hz`;
   const hapticsPct = Math.round(clampHapticIntensity(settings.hapticsIntensity) * 100);
   const hapticsLabel =
-    hapticsPct <= 48 ? '轻盈' : hapticsPct >= 84 ? '扎实' : '清脆';
+    hapticsPct <= 48 ? t('set.hapticsLight') : hapticsPct >= 84 ? t('set.hapticsSolid') : t('set.hapticsCrisp');
   const hapticsSubtitle =
     settings.hapticsEnabled !== false
-      ? `已开启 · ${hapticsLabel} ${hapticsPct}%`
-      : '已关闭';
-  const personaName = getPersonaById(proactive.personaId)?.name || '专业研究员';
+      ? t('set.hapticsOn', { label: hapticsLabel, pct: hapticsPct })
+      : t('set.off');
+  const personaName = getPersonaById(proactive.personaId)?.name || t('set.personaDefault');
   const proactivityLabel = getProactivityTierById(proactive.proactivityTier).label;
   const realAccCount = accounts.filter((a) => a.role === 'real').length;
   const simAccCount = accounts.filter((a) => a.role === 'sim').length;
-  const accountsSubtitle = `${accounts.length} 个账户${
-    realAccCount || simAccCount ? ` · ${realAccCount} 实盘 / ${simAccCount} 模拟` : ''
+  const accountsSubtitle = `${t('set.accountsSubtitle', { count: accounts.length })}${
+    realAccCount || simAccCount ? t('set.accountsRoles', { real: realAccCount, sim: simAccCount }) : ''
   }`;
-  const DANMAKU_DENSITY_LABELS = { sparse: '清爽', balanced: '适中', dense: '热闹' };
-  const danmakuDensityText = DANMAKU_DENSITY_LABELS[settings.danmakuDensity] || '适中';
-  const displaySubtitle = `弹幕${settings.danmakuEnabled ? `·${danmakuDensityText}` : '已关'} · 指数 ${(settings.selectedIndexIds || []).length}/9 · ${
-    settings.privacyModeDefault ? '隐藏金额' : '正常显示'
+  const DANMAKU_DENSITY_KEYS = { sparse: 'set.density.sparse', balanced: 'set.density.balanced', dense: 'set.density.dense' };
+  const danmakuDensityText = t(
+    DANMAKU_DENSITY_KEYS[settings.danmakuDensity] || 'set.density.balanced'
+  );
+  const displaySubtitle = t('set.displaySubtitle', {
+    danmaku: settings.danmakuEnabled ? `·${danmakuDensityText}` : t('set.danmakuOff'),
+    indices: (settings.selectedIndexIds || []).length,
+  }) + ` · ${
+    settings.privacyModeDefault ? t('set.privacyHide') : t('set.privacyShow')
   }`;
 
   const openSubPage = (next) => {
@@ -619,14 +629,16 @@ export default function SettingsPage({
             type="button"
             className="subpage-back-btn"
             onClick={handleHeaderBack}
-            aria-label={subPage === 'root' ? '返回主页' : '返回设置列表'}
+            {...{ 'aria-label': subPage === 'root' ? t('set.backHome') : t('set.backList') }}
           >
             <ChevronLeft size={20} strokeWidth={2.2} />
           </button>
 
           <div className="subpage-title-stack">
-            <span className="subpage-title">{SUBPAGE_TITLES[subPage] || '设置'}</span>
-            {subPage !== 'root' && <span className="subpage-code">应用设置</span>}
+            <span className="subpage-title">
+              {SUBPAGE_TITLE_KEYS[subPage] ? t(SUBPAGE_TITLE_KEYS[subPage]) : t('set.root')}
+            </span>
+            {subPage !== 'root' && <span className="subpage-code">{t('set.appSettings')}</span>}
           </div>
 
           <span style={{ width: 34 }} aria-hidden="true" />
@@ -642,7 +654,7 @@ export default function SettingsPage({
             <div key="settings-root" className="settings-root-stack cal-pane-motion">
               {/* 分组 1：芝麻 AI */}
               <div className="ios-group-section">
-                <div className="ios-group-header">芝麻 AI</div>
+                <div className="ios-group-header">{t('set.group.sesameAi')}</div>
                 <div className="ios-grouped-list">
                   <button
                     type="button"
@@ -653,11 +665,11 @@ export default function SettingsPage({
                       <Cpu size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">AI 模型服务</span>
+                      <span className="ios-row-title">{t('set.row.aiService')}</span>
                       <span className="ios-row-sub">{aiRowSubtitle}</span>
                     </span>
                     <span className={`ios-row-pill ${settings.apiKey ? 'is-ok' : ''}`}>
-                      {settings.apiKey ? '已就绪' : '去配置'}
+                      {settings.apiKey ? t('set.ready') : t('set.goConfig')}
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
                   </button>
@@ -671,9 +683,9 @@ export default function SettingsPage({
                       <Fingerprint size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">芝麻人设与主动交互</span>
+                      <span className="ios-row-title">{t('set.row.persona')}</span>
                       <span className="ios-row-sub">
-                        {personaName} · {proactivityLabel} · {sesameMemories.length} 条记忆
+                        {t('set.personaMeta', { persona: personaName, proactivity: proactivityLabel, count: sesameMemories.length })}
                       </span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -688,9 +700,9 @@ export default function SettingsPage({
                       <BookOpen size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">基金策略包（Skill）</span>
+                      <span className="ios-row-title">{t('set.row.strategies')}</span>
                       <span className="ios-row-sub">
-                        已启用 {activeStrategyCount} 套 · 支持导入 SKILL.md
+                        {t('set.strategiesMeta', { count: activeStrategyCount })}
                       </span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -700,7 +712,7 @@ export default function SettingsPage({
 
               {/* 分组 2：账户与提醒 */}
               <div className="ios-group-section">
-                <div className="ios-group-header">账户与提醒</div>
+                <div className="ios-group-header">{t('set.group.accountsAlerts')}</div>
                 <div className="ios-grouped-list">
                   <button
                     type="button"
@@ -711,7 +723,7 @@ export default function SettingsPage({
                       <Wallet size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">多账户管理</span>
+                      <span className="ios-row-title">{t('set.row.accounts')}</span>
                       <span className="ios-row-sub">{accountsSubtitle}</span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -726,10 +738,10 @@ export default function SettingsPage({
                       <Bell size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">止盈止损与交易提醒</span>
+                      <span className="ios-row-title">{t('set.row.alerts')}</span>
                       <span className="ios-row-sub num-tabular">
-                        止盈 +{settings.takeProfit}% · 止损 {settings.stopLoss}%
-                        {settings.reminderEnabled ? ` · ${settings.reminderTime} 提醒` : ''}
+                        {t('set.alertsMeta', { tp: settings.takeProfit, sl: settings.stopLoss })}
+                        {settings.reminderEnabled ? t('set.alertsReminder', { time: settings.reminderTime }) : ''}
                       </span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -739,7 +751,7 @@ export default function SettingsPage({
 
               {/* 分组 3：手感与显示 */}
               <div className="ios-group-section">
-                <div className="ios-group-header">手感与显示</div>
+                <div className="ios-group-header">{t('set.group.handfeel')}</div>
                 <div className="ios-grouped-list">
                   <button
                     type="button"
@@ -750,11 +762,11 @@ export default function SettingsPage({
                       <Vibrate size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">触感反馈与震动调校</span>
+                      <span className="ios-row-title">{t('set.row.haptics')}</span>
                       <span className="ios-row-sub num-tabular">{hapticsSubtitle}</span>
                     </span>
                     <span className={`ios-row-pill ${settings.hapticsEnabled !== false ? 'is-ok' : ''}`}>
-                      {settings.hapticsEnabled !== false ? `${hapticsPct}%` : '关闭'}
+                      {settings.hapticsEnabled !== false ? t('set.hapticsMetaOn', { pct: hapticsPct }) : t('set.hapticsMetaOff')}
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
                   </button>
@@ -768,9 +780,9 @@ export default function SettingsPage({
                       <Sparkles size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">外观与 120Hz 性能</span>
+                      <span className="ios-row-title">{t('set.row.appearance')}</span>
                       <span className="ios-row-sub">
-                        {THEME_LABELS[settings.themeMode] || '浅色'} · {fpsSubtitle} · 液态玻璃 {glassPercent}%
+                        {t('set.appearanceMeta', { theme: t(THEME_LABEL_KEYS[settings.themeMode] || 'set.theme.light'), fps: fpsSubtitle, glass: glassPercent })}
                       </span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -785,7 +797,7 @@ export default function SettingsPage({
                       <LayoutGrid size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">行情与显示偏好</span>
+                      <span className="ios-row-title">{t('set.row.display')}</span>
                       <span className="ios-row-sub">{displaySubtitle}</span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -795,7 +807,7 @@ export default function SettingsPage({
 
               {/* 分组 4：数据与安全 */}
               <div className="ios-group-section">
-                <div className="ios-group-header">数据与安全</div>
+                <div className="ios-group-header">{t('set.group.data')}</div>
                 <div className="ios-grouped-list">
                   <button
                     type="button"
@@ -806,9 +818,9 @@ export default function SettingsPage({
                       <Database size={17} strokeWidth={2.1} />
                     </span>
                     <span className="ios-row-body">
-                      <span className="ios-row-title">数据备份与恢复</span>
+                      <span className="ios-row-title">{t('set.row.backup')}</span>
                       <span className="ios-row-sub num-tabular">
-                        {accounts.length} 账户 · {funds.length} 自选 · {transactions.length} 笔流水
+                        {t('set.backupMeta', { accounts: accounts.length, funds: funds.length, tx: transactions.length })}
                       </span>
                     </span>
                     <ChevronRight size={16} className="ios-row-chevron" />
@@ -817,9 +829,9 @@ export default function SettingsPage({
               </div>
 
               <div className="settings-version-foot">
-                <div>芝麻养基 v{pkg.version}</div>
-                <div>所有持仓数据与 API Key 仅存储在你的本机设备中</div>
-                <div>仅供学习与个人记录，不构成投资建议 · 开源许可见项目 LICENSE</div>
+                <div>{t('set.aboutLine1', { version: pkg.version })}</div>
+                <div>{t('set.aboutLine2')}</div>
+                <div>{t('set.aboutLine3')}</div>
               </div>
             </div>
           )}
@@ -838,8 +850,8 @@ export default function SettingsPage({
               {/* 厂商选择网格 */}
               <section className="settings-card">
                 <div className="settings-card-head">
-                  <span className="settings-card-title">选择大模型厂商</span>
-                  <span className="settings-card-meta">按厂商独立记忆 Key</span>
+                  <span className="settings-card-title">{t('set.ai.pickProvider')}</span>
+                  <span className="settings-card-meta">{t('set.ai.providerMeta')}</span>
                 </div>
                 <div className="provider-grid">
                   {AI_PROVIDERS.map((p) => {
@@ -854,7 +866,7 @@ export default function SettingsPage({
                       >
                         <div className="provider-chip-top">
                           <span className="provider-chip-name">{p.name}</span>
-                          {hasKey && <span className="provider-key-dot" title="已配置 Key" />}
+                          {hasKey && <span className="provider-key-dot" {...{ title: t('set.ai.keyConfigured') }} />}
                         </div>
                         <span className="provider-chip-badge">{p.badge}</span>
                       </button>
@@ -871,7 +883,7 @@ export default function SettingsPage({
                 <section className="settings-card provider-console-card">
                   <div className="provider-console-info">
                     <span className="provider-console-label">
-                      获取 {activeProviderMeta.name} 官方 API Key
+                      {t('set.ai.getKey', { provider: activeProviderMeta.name })}
                     </span>
                     <span className="provider-console-url">{activeProviderMeta.consoleUrl}</span>
                   </div>
@@ -882,7 +894,7 @@ export default function SettingsPage({
                       onClick={handleCopyConsoleUrl}
                     >
                       <Copy size={13} />
-                      <span>复制网址</span>
+                      <span>{t('set.ai.copyUrl')}</span>
                     </button>
                     <button
                       type="button"
@@ -890,7 +902,7 @@ export default function SettingsPage({
                       onClick={handleOpenConsoleUrl}
                     >
                       <ExternalLink size={13} />
-                      <span>前往获取</span>
+                      <span>{t('set.ai.openConsole')}</span>
                     </button>
                   </div>
                 </section>
@@ -899,12 +911,12 @@ export default function SettingsPage({
               {/* API Key 输入 + 自动拉取模型 */}
               <section className="settings-card">
                 <div className="settings-group">
-                  <label className="trade-label">API Key（仅保存于本机）</label>
+                  <label className="trade-label">{t('set.ai.keyLabel')}</label>
                   <div className="settings-input-row">
                     <input
                       type={showKey ? 'text' : 'password'}
                       className="settings-input"
-                      placeholder={`粘贴 ${activeProviderMeta.name} API Key，粘贴后自动同步模型列表`}
+                      {...{ placeholder: t('set.ai.keyPlaceholder', { provider: activeProviderMeta.name }) }}
                       value={apiKey}
                       onChange={(e) => {
                         setApiKey(e.target.value);
@@ -916,10 +928,10 @@ export default function SettingsPage({
                       type="button"
                       className="settings-eye-btn"
                       onClick={() => setShowKey((v) => !v)}
-                      aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
+                      {...{ 'aria-label': showKey ? t('set.ai.hideKey') : t('set.ai.showKey') }}
                     >
                       {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                      <span>{showKey ? '隐藏' : '显示'}</span>
+                      <span>{showKey ? t('set.ai.hide') : t('set.ai.show')}</span>
                     </button>
                   </div>
                 </div>
@@ -946,7 +958,7 @@ export default function SettingsPage({
                     className="settings-inline-link"
                     onClick={() => setShowAdvancedUrl(true)}
                   >
-                    自定义接口地址（当前：{baseUrl}）
+                    {t('set.ai.customEndpoint', { url: baseUrl })}
                   </button>
                 )}
               </section>
@@ -954,7 +966,7 @@ export default function SettingsPage({
               {/* 动态模型选择器 */}
               <section className="settings-card">
                 <div className="settings-card-head">
-                  <span className="settings-card-title">选择具体模型</span>
+                  <span className="settings-card-title">{t('set.ai.pickModel')}</span>
                   <button
                     type="button"
                     className="settings-fetch-btn"
@@ -962,7 +974,7 @@ export default function SettingsPage({
                     onClick={() => runFetchModels(null, false)}
                   >
                     <RefreshCw size={13} className={fetchingModels ? 'apple-spin' : ''} />
-                    <span>{fetchingModels ? '拉取中...' : '刷新最新模型'}</span>
+                    <span>{fetchingModels ? t('set.ai.fetching') : t('set.ai.refreshModels')}</span>
                   </button>
                 </div>
 
@@ -980,7 +992,7 @@ export default function SettingsPage({
                     <input
                       type="text"
                       className="model-search-input"
-                      placeholder={`在 ${availableModels.length} 个模型中搜索（如 flash / pro / v4）`}
+                      {...{ placeholder: t('set.ai.searchModel', { count: availableModels.length }) }}
                       value={modelSearch}
                       onChange={(e) => setModelSearch(e.target.value)}
                     />
@@ -999,38 +1011,38 @@ export default function SettingsPage({
                       >
                         <span className="model-picker-id">{m.id}</span>
                         <span className="model-picker-badges">
-                          {m.isReasoning && <span className="model-cap-tag cap-reason">推理</span>}
-                          {m.isVision && <span className="model-cap-tag cap-vision">识图</span>}
+                          {m.isReasoning && <span className="model-cap-tag cap-reason">{t('set.ai.capReasoning')}</span>}
+                          {m.isVision && <span className="model-cap-tag cap-vision">{t('set.ai.capVision')}</span>}
                           {active && <Check size={14} className="model-check-icon" />}
                         </span>
                       </button>
                     );
                   })}
                   {filteredModels.length === 0 && (
-                    <div className="settings-hint">未匹配到模型，可在下方直接输入模型 ID</div>
+                    <div className="settings-hint">{t('set.ai.noModelMatch')}</div>
                   )}
                 </div>
 
                 <div className="settings-group" style={{ marginTop: 4 }}>
-                  <label className="trade-label">当前对话模型 ID（支持手动输入新模型）</label>
+                  <label className="trade-label">{t('set.ai.chatModelLabel')}</label>
                   <input
                     type="text"
                     className="settings-input"
-                    placeholder="如 deepseek-chat / gpt-4o-mini / ep-xxxx"
+                    {...{ placeholder: t('set.ai.chatModelPlaceholder') }}
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
                   />
                 </div>
 
                 <div className="settings-group">
-                  <label className="trade-label">截图识图模型（可选，留空自动匹配视觉模型）</label>
+                  <label className="trade-label">{t('set.ai.visionModelLabel')}</label>
                   <input
                     type="text"
                     className="settings-input"
                     placeholder={
                       activeProviderMeta.defaultVisionModel
-                        ? `留空自动调用 ${activeProviderMeta.defaultVisionModel} 识图，或指定模型 ID`
-                        : '留空复用对话模型，或指定视觉模型 ID'
+                        ? t('set.ai.visionHintAuto', { model: activeProviderMeta.defaultVisionModel })
+                        : t('set.ai.visionHintReuse')
                     }
                     value={visionModel}
                     onChange={(e) => setVisionModel(e.target.value)}
@@ -1071,7 +1083,7 @@ export default function SettingsPage({
                     onClick={handleTestAI}
                     disabled={testing}
                   >
-                    {testing ? '测试中...' : '测试连接'}
+                    {testing ? t('set.ai.testing') : t('set.ai.test')}
                   </button>
                   <button
                     type="button"
@@ -1079,7 +1091,7 @@ export default function SettingsPage({
                     style={{ flex: 1.4 }}
                     onClick={handleSaveAI}
                   >
-                    保存模型配置
+                    {t('set.ai.saveModel')}
                   </button>
                 </div>
               </section>
@@ -1098,20 +1110,20 @@ export default function SettingsPage({
             <div key="settings-appearance" className="settings-sub-stack cal-pane-motion">
               <section className="settings-card">
                 <div className="settings-group">
-                  <label className="trade-label">主题模式</label>
+                  <label className="trade-label">{t('set.appearance.themeLabel')}</label>
                   <SegmentedControl
-                    aria-label="主题模式"
+                    {...{ 'aria-label': t('set.appearance.themeLabel') }}
                     size="sm"
                     fullWidth
                     value={settings.themeMode}
                     onChange={(mode) => {
                       settings.setThemeMode(mode);
-                      onNotify?.(`已切换为${THEME_LABELS[mode] || mode}模式`);
+                      onNotify?.(t('notify.themeSwitched', { theme: t(THEME_LABEL_KEYS[mode] || 'set.theme.light') }));
                     }}
                     options={[
-                      { value: 'light', label: '浅色' },
-                      { value: 'dark', label: '深色' },
-                      { value: 'system', label: '跟随系统' },
+                      { value: 'light', label: t('set.theme.light') },
+                      { value: 'dark', label: t('set.theme.dark') },
+                      { value: 'system', label: t('set.theme.system') },
                     ]}
                   />
                 </div>
@@ -1120,35 +1132,35 @@ export default function SettingsPage({
               <section className="settings-card">
                 <div className="settings-group">
                   <div className="settings-toggle-row">
-                    <label className="trade-label">动效与帧率档位</label>
+                    <label className="trade-label">{t('set.appearance.fpsLabel')}</label>
                     <div className="hz-badge-group">
                       {displayInfo?.supported && displayInfo.maxHz > 0 && (
                         <span className="hz-hw-badge num-tabular">
-                          硬件 {Math.round(displayInfo.maxHz)}Hz
+                          {t('set.appearance.hardware', { hz: Math.round(displayInfo.maxHz) })}
                         </span>
                       )}
                       {measuredHz !== null && (
                         <span
                           className={`hz-live-badge num-tabular ${measuredHz >= 85 ? 'is-high' : ''}`}
                         >
-                          实测 {measuredHz} Hz
+                          {t('set.appearance.measured', { hz: measuredHz })}
                         </span>
                       )}
                     </div>
                   </div>
                   <SegmentedControl
-                    aria-label="帧率档位"
+                    {...{ 'aria-label': t('set.appearance.fpsAria') }}
                     size="sm"
                     fullWidth
                     value={settings.motionFps}
                     onChange={(fps) => {
                       settings.setMotionFps(fps);
                       onNotify?.(
-                        fps === 'off' ? '已关闭全部动画' : `已切换动效目标为 ${fps}Hz`
+                        fps === 'off' ? t('notify.fpsOff') : t('notify.fpsSet', { hz: fps })
                       );
                     }}
                     options={[
-                      { value: 'off', label: '关闭' },
+                      { value: 'off', label: t('set.appearance.fpsOffLabel') },
                       { value: '30', label: '30Hz' },
                       { value: '60', label: '60Hz' },
                       { value: '120', label: '120Hz' },
@@ -1159,8 +1171,8 @@ export default function SettingsPage({
                     measuredHz !== null &&
                     measuredHz <= 66 && (
                       <div className="hz-rom-warning">
-                        当前屏幕硬件支持 {Math.round(displayInfo.maxHz)}Hz，但系统将本应用限制在{' '}
-                        {measuredHz}Hz。请在手机「系统设置 → 显示与亮度 → 屏幕刷新率」中为「芝麻养基」开启高刷。
+                        {t('set.appearance.refreshHint', { max: Math.round(displayInfo.maxHz), measured: measuredHz })}
+                        {''}
                       </div>
                     )}
                 </div>
@@ -1169,20 +1181,20 @@ export default function SettingsPage({
 
                 <div className="settings-toggle-row">
                   <div style={{ flex: 1 }}>
-                    <div className="trade-label">液态玻璃边缘像素折射（SVG 透镜）</div>
+                    <div className="trade-label">{t('set.glass.label')}</div>
                     <div className="settings-hint">
-                      静息态保留真实边缘折射与色散，滑动列表期间自动切为轻量毛玻璃稳锁 120FPS。
+                      {t('set.glass.desc')}
                     </div>
                   </div>
                   <Switch
-                    aria-label="液态玻璃光学边缘折射"
+                    {...{ 'aria-label': t('set.glass.aria') }}
                     checked={Boolean(settings.glassRefraction)}
                     onCheckedChange={(checked) => {
                       settings.updateSettings({ glassRefraction: checked });
                       onNotify?.(
                         checked
-                          ? '已开启光学边缘折射（滚动期自动稳帧让渡）'
-                          : '已切为纯 GPU 极速液态玻璃'
+                          ? t('set.glass.on')
+                          : t('set.glass.off')
                       );
                     }}
                   />
@@ -1192,12 +1204,12 @@ export default function SettingsPage({
 
                 <div className="settings-group">
                   <div className="settings-toggle-row">
-                    <label className="trade-label">液态玻璃通透厚度</label>
+                    <label className="trade-label">{t('set.thickness.label')}</label>
                     <span className="preview-value num-tabular">{glassPercent}%</span>
                   </div>
                   <div className="settings-slider-wrap">
                     <Slider
-                      aria-label="液态玻璃通透厚度"
+                      {...{ 'aria-label': t('set.thickness.aria') }}
                       min={0.15}
                       max={1.25}
                       step={0.05}
@@ -1206,9 +1218,9 @@ export default function SettingsPage({
                     />
                   </div>
                   <div className="settings-range-labels">
-                    <span>极清透水晶</span>
-                    <span>苹果标准</span>
-                    <span>柔雾磨砂</span>
+                    <span>{t('set.thickness.thin')}</span>
+                    <span>{t('set.thickness.standard')}</span>
+                    <span>{t('set.thickness.thick')}</span>
                   </div>
                 </div>
 
@@ -1216,18 +1228,18 @@ export default function SettingsPage({
 
                 <div className="settings-toggle-row">
                   <div style={{ flex: 1 }}>
-                    <div className="trade-label">显示实时 FPS 监控浮标</div>
+                    <div className="trade-label">{t('set.fpsHud.label')}</div>
                     <div className="settings-hint">
-                      在屏幕顶部显示帧率监控胶囊，随时核验滑动与动画流畅度。
+                      {t('set.fpsHud.desc')}
                     </div>
                   </div>
                   <Switch
-                    aria-label="显示实时 FPS 监控浮标"
+                    {...{ 'aria-label': t('set.fpsHud.aria') }}
                     checked={Boolean(settings.showFpsHud)}
                     onCheckedChange={(checked) => {
                       hapticSelection();
                       settings.updateSettings({ showFpsHud: checked });
-                      onNotify?.(checked ? '已开启 FPS 实时浮标' : '已关闭 FPS 浮标');
+                      onNotify?.(checked ? t('notify.fpsHudOn') : t('notify.fpsHudOff'));
                     }}
                   />
                 </div>
@@ -1241,7 +1253,7 @@ export default function SettingsPage({
               <section className="settings-card">
                 <div className="settings-thresholds-row">
                   <div className="settings-group">
-                    <label className="trade-label">全局止盈线（%）</label>
+                    <label className="trade-label">{t('set.alerts.takeProfit')}</label>
                     <input
                       type="number"
                       className="settings-input num-tabular"
@@ -1251,7 +1263,7 @@ export default function SettingsPage({
                     />
                   </div>
                   <div className="settings-group">
-                    <label className="trade-label">全局止损线（%）</label>
+                    <label className="trade-label">{t('set.alerts.stopLoss')}</label>
                     <input
                       type="number"
                       className="settings-input num-tabular"
@@ -1262,7 +1274,7 @@ export default function SettingsPage({
                   </div>
                 </div>
                 <p className="settings-hint">
-                  止盈止损线会联动单基持仓预警条，也会自动传递给「芝麻」AI 顾问作为减仓参考纪律。
+                  {t('set.alerts.hint')}
                 </p>
 
                 <div className="settings-divider" />
@@ -1270,20 +1282,20 @@ export default function SettingsPage({
                 <div className="settings-reminder-box">
                   <div className="settings-toggle-row">
                     <div>
-                      <div className="trade-label">每日交易日尾盘提醒</div>
+                      <div className="trade-label">{t('set.alerts.dailyTitle')}</div>
                       <div className="settings-hint">
-                        在 15:00 基金交易截止前提醒核对估值与调仓（默认 14:40）
+                        {t('set.alerts.dailyDesc')}
                       </div>
                     </div>
                     <Switch
-                      aria-label="每日交易日尾盘提醒"
+                      {...{ 'aria-label': t('set.alerts.dailyAria') }}
                       checked={reminderEnabled}
                       onCheckedChange={setReminderEnabled}
                     />
                   </div>
                   {reminderEnabled && (
                     <div className="settings-group" style={{ marginTop: 10 }}>
-                      <label className="trade-label">提醒时间</label>
+                      <label className="trade-label">{t('set.alerts.timeLabel')}</label>
                       <input
                         type="time"
                         className="settings-input"
@@ -1306,26 +1318,26 @@ export default function SettingsPage({
                   style={{ width: '100%' }}
                   onClick={handleSaveAlerts}
                 >
-                  保存提醒与阈值
+                  {t('set.alerts.save')}
                 </button>
               </section>
 
               {/* 量化决策窗与盘中实时信号通知 */}
               <section className="settings-card">
                 <div className="settings-card-head">
-                  <span className="settings-card-title">量化决策窗与信号通知</span>
-                  <span className="settings-card-meta">交易日准点提醒</span>
+                  <span className="settings-card-title">{t('set.quant.title')}</span>
+                  <span className="settings-card-meta">{t('set.quant.meta')}</span>
                 </div>
 
                 <div className="settings-toggle-row">
                   <div style={{ flex: 1 }}>
-                    <div className="trade-label">交易日 15:00 前量化决策窗通知</div>
+                    <div className="trade-label">{t('set.quant.windowTitle')}</div>
                     <div className="settings-hint">
-                      周一至周五准点推送手机本地通知，避开周末打扰，提醒核对今日量化买卖信号并去原平台操作。
+                      {t('set.quant.windowDesc')}
                     </div>
                   </div>
                   <Switch
-                    aria-label="交易日盘尾量化决策窗通知"
+                    {...{ 'aria-label': t('set.quant.windowAria') }}
                     checked={Boolean(proactive.quantWindowEnabled)}
                     onCheckedChange={async (checked) => {
                       hapticSelection();
@@ -1341,7 +1353,7 @@ export default function SettingsPage({
 
                 {proactive.quantWindowEnabled && (
                   <div className="settings-group" style={{ marginTop: 10 }}>
-                    <label className="trade-label">决策窗提醒时间（建议 14:30 ~ 14:45）</label>
+                    <label className="trade-label">{t('set.quant.timeLabel')}</label>
                     <input
                       type="time"
                       className="settings-input"
@@ -1357,13 +1369,13 @@ export default function SettingsPage({
 
                 <div className="settings-toggle-row">
                   <div style={{ flex: 1 }}>
-                    <div className="trade-label">盘中实时量化信号即时通知</div>
+                    <div className="trade-label">{t('set.quant.intradayTitle')}</div>
                     <div className="settings-hint">
-                      刷新行情命中实盘量化买/卖信号或止盈止损线时立即发本地通知（每日上限 {proactive.maxDailyNotifications} 条，防刷屏）。
+                      {t('set.quant.intradayDesc', { count: proactive.maxDailyNotifications })}
                     </div>
                   </div>
                   <Switch
-                    aria-label="盘中实时量化信号即时通知"
+                    {...{ 'aria-label': t('set.quant.intradayAria') }}
                     checked={Boolean(proactive.instantNotifyEnabled)}
                     onCheckedChange={(checked) => {
                       hapticSelection();
@@ -1376,7 +1388,7 @@ export default function SettingsPage({
                   <>
                     <div className="settings-divider" />
                     <div className="settings-muted-block">
-                      <div className="trade-label">已静默的主动提醒类别</div>
+                      <div className="trade-label">{t('set.quant.mutedTitle')}</div>
                       <div className="settings-muted-chips">
                         {proactive.mutedCategories.map((cat) => (
                           <button
@@ -1386,11 +1398,11 @@ export default function SettingsPage({
                             onClick={() => {
                               hapticSelection();
                               proactive.unmuteCategory(cat);
-                              onNotify?.(`已恢复「${PROACTIVE_CATEGORY_LABELS[cat] || cat}」提醒`);
+                              onNotify?.(t('notify.categoryRestored', { category: PROACTIVE_CATEGORY_LABELS[cat] || cat }));
                             }}
                           >
                             <span>{PROACTIVE_CATEGORY_LABELS[cat] || cat}</span>
-                            <span>恢复</span>
+                            <span>{t('set.restore')}</span>
                           </button>
                         ))}
                       </div>
@@ -1407,8 +1419,8 @@ export default function SettingsPage({
                   onClick={() => openSubPage('sesame')}
                 >
                   {isIosNative()
-                    ? '前往「芝麻人设与主动交互」配置情报巡检'
-                    : '前往「芝麻人设与主动交互」配置情报巡检与流体云'}
+                    ? t('set.quant.goConfig')
+                    : t('set.quant.goConfigFluid')}
                 </button>
               </section>
             </div>
@@ -1419,9 +1431,9 @@ export default function SettingsPage({
             <div key="settings-backup" className="settings-sub-stack cal-pane-motion">
               <section className="settings-card settings-backup-card">
                 <div className="settings-card-head">
-                  <span className="settings-card-title">导出本机数据</span>
+                  <span className="settings-card-title">{t('set.export.title')}</span>
                   <span className="settings-card-meta num-tabular">
-                    {accounts.length} 账户 · {funds.length} 自选 · {transactions.length} 笔记录
+                    {t('set.export.meta', { accounts: accounts.length, funds: funds.length, tx: transactions.length })}
                   </span>
                 </div>
 
@@ -1431,7 +1443,7 @@ export default function SettingsPage({
                     checked={includeSettings}
                     onChange={(e) => setIncludeSettings(e.target.checked)}
                   />
-                  <span>导出时包含 AI 接口配置（含 API Key）</span>
+                  <span>{t('set.export.includeKeys')}</span>
                 </label>
 
                 <div className="settings-actions">
@@ -1441,7 +1453,7 @@ export default function SettingsPage({
                     style={{ flex: 1 }}
                     onClick={handleCopyBackup}
                   >
-                    复制备份 JSON
+                    {t('set.export.copy')}
                   </button>
                   <button
                     type="button"
@@ -1449,7 +1461,7 @@ export default function SettingsPage({
                     style={{ flex: 1 }}
                     onClick={handleDownloadBackup}
                   >
-                    {isIosNative() ? '分享 / 导出 JSON' : '下载 JSON 文件'}
+                    {isIosNative() ? t('set.export.share') : t('set.export.download')}
                   </button>
                 </div>
 
@@ -1464,13 +1476,13 @@ export default function SettingsPage({
 
               <section className="settings-card settings-backup-card">
                 <div className="settings-card-head">
-                  <span className="settings-card-title">导入恢复数据</span>
+                  <span className="settings-card-title">{t('set.import.title')}</span>
                   <button
                     type="button"
                     className="settings-secondary-btn compact-pill-btn"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    选择 JSON 文件
+                    {t('set.import.pickFile')}
                   </button>
                   <input
                     ref={fileInputRef}
@@ -1484,7 +1496,7 @@ export default function SettingsPage({
                 <textarea
                   className="settings-textarea"
                   rows={4}
-                  placeholder="在此粘贴备份 JSON 文本，或点击上方选择备份文件..."
+                  placeholder="{t('set.import.placeholder')}"
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
                 />
@@ -1501,7 +1513,7 @@ export default function SettingsPage({
                   style={{ width: '100%' }}
                   onClick={handleImportBackup}
                 >
-                  确认导入恢复（覆盖当前记录）
+                  {t('set.import.confirm')}
                 </button>
               </section>
             </div>
