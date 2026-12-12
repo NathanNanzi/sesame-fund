@@ -56,6 +56,8 @@ import useSesameStore, {
 } from '../../store/useSesameStore';
 import { getPersonaById } from '../../config/advisorPersonas';
 import { buildAdvisorSystemPrompt } from '../../services/sesamePromptBuilder';
+import { getLocale, t, useI18n } from '../../i18n';
+import { RISK_TAG_HIGH } from '../../utils/fundAnalyticsCore';
 import { getProviderById } from '../../config/aiProviders';
 import { isLLMConfigured, streamAdvisorChat } from '../../services/aiService';
 import { evaluateProactiveInsights, getChinaClock } from '../../services/proactiveAgentEngine';
@@ -107,7 +109,7 @@ const QUICK_TONE_MAP = {
   intel: 'indigo',
 };
 
-const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
 
 function formatCnDateDivider(ts, nowMs = Date.now()) {
   const n = Number(ts);
@@ -117,13 +119,13 @@ function formatCnDateDivider(ts, nowMs = Date.now()) {
   const y = cn.getUTCFullYear();
   const m = cn.getUTCMonth() + 1;
   const d = cn.getUTCDate();
-  const w = WEEKDAY_CN[cn.getUTCDay()] || '';
   const isToday =
     y === nowCn.getUTCFullYear() &&
     m === nowCn.getUTCMonth() + 1 &&
     d === nowCn.getUTCDate();
-  if (isToday) return `今天 · ${m}月${d}日 ${w}`;
-  return `${m}月${d}日 ${w}`;
+  const date = new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(cn.getUTCFullYear(), cn.getUTCMonth(), cn.getUTCDate())));
+  const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + cn.getUTCDay())));
+  return isToday ? t('adv.date.today', { date, weekday }) : t('adv.date.plain', { date, weekday });
 }
 
 function formatCnMsgTime(ts, nowMs = Date.now()) {
@@ -138,7 +140,8 @@ function formatCnMsgTime(ts, nowMs = Date.now()) {
     cn.getUTCMonth() === nowCn.getUTCMonth() &&
     cn.getUTCDate() === nowCn.getUTCDate();
   if (sameDay) return `${hh}:${mm}`;
-  return `${cn.getUTCMonth() + 1}月${cn.getUTCDate()}日 ${hh}:${mm}`;
+  const date = new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(cn.getUTCFullYear(), cn.getUTCMonth(), cn.getUTCDate())));
+  return t('adv.date.time', { date, time: `${hh}:${mm}` });
 }
 
 function getCnDayKey(ts) {
@@ -152,11 +155,11 @@ function getCnDayKey(ts) {
 function compressChatImageFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onerror = () => reject(new Error(t('adv.err.readImage')));
     reader.onload = () => {
       const rawUrl = String(reader.result || '');
       const img = new Image();
-      img.onerror = () => resolve({ dataUrl: rawUrl, name: file.name || '截图.jpg' });
+      img.onerror = () => resolve({ dataUrl: rawUrl, name: file.name || t('adv.file.screenshot') });
       img.onload = () => {
         try {
           const maxEdge = 1280;
@@ -174,9 +177,9 @@ function compressChatImageFile(file) {
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
           const compressed = canvas.toDataURL('image/jpeg', 0.82);
-          resolve({ dataUrl: compressed, name: file.name || '截图.jpg' });
+          resolve({ dataUrl: compressed, name: file.name || t('adv.file.screenshot') });
         } catch {
-          resolve({ dataUrl: rawUrl, name: file.name || '截图.jpg' });
+          resolve({ dataUrl: rawUrl, name: file.name || t('adv.file.screenshot') });
         }
       };
       img.src = rawUrl;
@@ -345,7 +348,7 @@ function InstantReportCard({ card }) {
       <div className="advisor-report-card">
         <div className="advisor-report-head">
           <span className="advisor-report-title">{card.title}</span>
-          <span className={`advisor-risk-badge ${s.concentration.riskTag === '偏高集中' ? 'is-warn' : ''}`}>
+          <span className={`advisor-risk-badge ${s.concentration.riskTag === RISK_TAG_HIGH ? 'is-warn' : ''}`}>
             {s.concentration.riskTag}
           </span>
         </div>
@@ -353,18 +356,18 @@ function InstantReportCard({ card }) {
         {card.switchedNote && <div className="advisor-switch-note">{card.switchedNote}</div>}
 
         {s.holdingCount === 0 ? (
-          <div className="advisor-report-empty">当前账户暂无持仓，请先在「持有」页录入持仓。</div>
+          <div className="advisor-report-empty">{t('adv.empty.noHoldings')}</div>
         ) : (
           <>
             <div className="advisor-kpi-grid num-tabular">
               <div className="advisor-kpi">
-                <span className="advisor-kpi-k">总资产</span>
+                <span className="advisor-kpi-k">{t('adv.kpi.totalAsset')}</span>
                 <strong className="advisor-kpi-v">
                   ¥{Math.round(s.totalAsset).toLocaleString('zh-CN')}
                 </strong>
               </div>
               <div className="advisor-kpi">
-                <span className="advisor-kpi-k">持有收益</span>
+                <span className="advisor-kpi-k">{t('adv.kpi.holdingProfit')}</span>
                 <strong
                   className={`advisor-kpi-v ${s.totalHoldingProfit >= 0 ? 'text-rise' : 'text-fall'}`}
                 >
@@ -379,7 +382,7 @@ function InstantReportCard({ card }) {
                 </span>
               </div>
               <div className="advisor-kpi">
-                <span className="advisor-kpi-k">前3仓位比</span>
+                <span className="advisor-kpi-k">{t('adv.kpi.top3')}</span>
                 <strong className="advisor-kpi-v">{s.concentration.top3WeightPct}%</strong>
               </div>
             </div>
@@ -413,7 +416,7 @@ function InstantReportCard({ card }) {
         <div className="advisor-report-head">
           <span className="advisor-report-title">{card.title}</span>
           <span className="advisor-risk-badge num-tabular">
-            穿透 {x.coveredFunds}/{x.analyzedFunds} 只
+            {t('adv.lookthrough', { covered: x.coveredFunds, total: x.analyzedFunds })}
           </span>
         </div>
 
@@ -421,29 +424,29 @@ function InstantReportCard({ card }) {
 
         {x.overlappingStocks.length > 0 ? (
           <div className="advisor-overlap-list">
-            <div className="advisor-sub-caption">被 2 只以上基金重复重仓的股票：</div>
+            <div className="advisor-sub-caption">{t('adv.overlapTitle')}</div>
             {x.overlappingStocks.slice(0, 6).map((st) => (
               <div key={st.code || st.name} className="advisor-overlap-row num-tabular">
                 <div className="advisor-overlap-left">
                   <span className="advisor-overlap-stock">{st.name}</span>
-                  <span className="advisor-overlap-funds">{st.fundCount} 只基金共持</span>
+                  <span className="advisor-overlap-funds">{t('adv.overlapFunds', { count: st.fundCount })}</span>
                 </div>
-                <span className="advisor-overlap-pct">隐含占总仓 {st.effectivePct}%</span>
+                <span className="advisor-overlap-pct">{t('adv.overlapPct', { pct: st.effectivePct })}</span>
               </div>
             ))}
           </div>
         ) : x.topEffectiveStocks.length > 0 ? (
           <div className="advisor-overlap-list">
-            <div className="advisor-sub-caption">未发现跨基金重复重仓股，全组合隐含暴露前 5 股票：</div>
+            <div className="advisor-sub-caption">{t('adv.overlapNone')}</div>
             {x.topEffectiveStocks.slice(0, 5).map((st) => (
               <div key={st.code || st.name} className="advisor-overlap-row num-tabular">
                 <span className="advisor-overlap-stock">{st.name}</span>
-                <span className="advisor-overlap-pct">约 {st.effectivePct}%</span>
+                <span className="advisor-overlap-pct">{t('adv.overlapApprox', { pct: st.effectivePct })}</span>
               </div>
             ))}
           </div>
         ) : (
-          <div className="advisor-report-empty">{x.note || '当前持仓暂无可穿透的股票重仓季报数据。'}</div>
+          <div className="advisor-report-empty">{x.note || t('adv.noLookthrough')}</div>
         )}
       </div>
     );
@@ -458,7 +461,7 @@ function InstantReportCard({ card }) {
           <span
             className={`advisor-risk-badge num-tabular ${sevenDayWarnings.length > 0 ? 'is-warn' : ''}`}
           >
-            {sevenDayWarnings.length > 0 ? `${sevenDayWarnings.length} 笔未满7天` : '7天费率安全'}
+            {sevenDayWarnings.length > 0 ? t('adv.sevenDayWarn', { count: sevenDayWarnings.length }) : t('adv.sevenDaySafe')}
           </span>
         </div>
 
@@ -466,17 +469,17 @@ function InstantReportCard({ card }) {
 
         <div className="advisor-kpi-grid num-tabular">
           <div className="advisor-kpi">
-            <span className="advisor-kpi-k">买 / 卖笔数</span>
+            <span className="advisor-kpi-k">{t('adv.kpi.trades')}</span>
             <strong className="advisor-kpi-v">
               {summary.buyCount} / {summary.sellCount}
             </strong>
           </div>
           <div className="advisor-kpi">
-            <span className="advisor-kpi-k">平均持有</span>
-            <strong className="advisor-kpi-v">{summary.avgHoldingDays} 天</strong>
+            <span className="advisor-kpi-k">{t('adv.kpi.avgHolding')}</span>
+            <strong className="advisor-kpi-v">{t('adv.kpi.avgHoldingValue', { days: summary.avgHoldingDays })}</strong>
           </div>
           <div className="advisor-kpi">
-            <span className="advisor-kpi-k">累计手续费</span>
+            <span className="advisor-kpi-k">{t('adv.kpi.totalFees')}</span>
             <strong className="advisor-kpi-v">¥{summary.totalFees}</strong>
           </div>
         </div>
@@ -487,7 +490,7 @@ function InstantReportCard({ card }) {
               <div key={`${w.fundCode}-${i}`} className="advisor-warn-item num-tabular">
                 <AlertTriangle size={13} />
                 <span>
-                  {w.fundName}（已持 {w.holdingDays} 天，{w.unlockDate} 起免 1.5% 惩罚费）
+                  {t('adv.sevenDayLine', { name: w.fundName, days: w.holdingDays, date: w.unlockDate })}
                 </span>
               </div>
             ))}
@@ -508,6 +511,8 @@ function AdvisorView({
   onNavigateAction,
   onNotify,
 }) {
+  // 订阅语言变化：切换语言时对话界面文案即时刷新
+  useI18n();
   const settings = useSettingsStore();
   const accounts = useAccountStore((s) => s.accounts);
   const selectedAccountId = useAccountStore((s) => s.selectedAccountId);
@@ -554,8 +559,8 @@ function AdvisorView({
   const hasApiKey = Boolean(settings.apiKey?.trim()) && isLLMConfigured();
 
   const currentAccountName = useMemo(() => {
-    if (selectedAccountId === 'all') return '全部账户';
-    return accounts.find((a) => a.id === selectedAccountId)?.name || '支付宝';
+    if (selectedAccountId === 'all') return t('adv.accountAll');
+    return accounts.find((a) => a.id === selectedAccountId)?.name || t('adv.accountAlipay');
   }, [accounts, selectedAccountId]);
 
   const [input, setInput] = useState('');
@@ -660,14 +665,14 @@ function AdvisorView({
     try {
       const res = await runPrimaryIntelPatrol({ force: true, isAdvisorVisible: true });
       if (res?.skipped === 'empty_portfolio') {
-        onNotify?.('请先在「持有」页录入持仓，芝麻才能按重仓股精准巡检一手情报');
+        onNotify?.(t('adv.notify.needHoldings'));
       } else if (res?.delivered > 0) {
-        onNotify?.(`已从 ${res.totalRaw || 0} 条一手源中精准筛出 ${res.delivered} 条持仓情报并推送到对话`);
+        onNotify?.(t('adv.notify.intelDelivered', { raw: res.totalRaw || 0, count: res.delivered }));
       } else {
-        onNotify?.(`已巡检 ${res?.totalRaw || 0} 条一手公告与电报，今日暂无打中你持仓的高优新事件`);
+        onNotify?.(t('adv.notify.intelNone', { raw: res?.totalRaw || 0 }));
       }
     } catch {
-      onNotify?.('一手情报巡检暂时超时，请稍后再试');
+      onNotify?.(t('adv.notify.intelTimeout'));
     } finally {
       setScanningIntel(false);
     }
@@ -789,9 +794,9 @@ function AdvisorView({
         ].slice(0, 3);
         return merged;
       });
-      onNotify?.(`已加载 ${compressed.length} 张图片，直接发送或补充说明即可让芝麻识别`);
+      onNotify?.(t('adv.notify.imagesLoaded', { count: compressed.length }));
     } catch {
-      onNotify?.('图片读取失败，请重试');
+      onNotify?.(t('adv.notify.imageFailed'));
     }
   };
 
@@ -828,16 +833,17 @@ function AdvisorView({
           ].slice(0, 3)
         );
       } catch {
-        onNotify?.('图片读取失败，请重试');
+        onNotify?.(t('adv.notify.imageFailed'));
       }
     }
 
     if (textFiles.length > 0) {
-      const MAX_SKILL_FILE_BYTES = 512 * 1024; // 512KB 硬上限，防移动端 WebView OOM/卡死
+      // 512KB hard cap: prevents WebView OOM / freeze on mobile
+const MAX_SKILL_FILE_BYTES = 512 * 1024;
       const validTextFiles = [];
       for (const f of textFiles.slice(0, 2)) {
         if (f.size > MAX_SKILL_FILE_BYTES) {
-          onNotify?.(`文件「${f.name}」超过 512KB 安全上限，请精简后再上传`);
+          onNotify?.(t('adv.notify.fileTooBig', { name: f.name }));
           continue;
         }
         validTextFiles.push(f);
@@ -858,9 +864,9 @@ function AdvisorView({
             })
           );
           setPendingFiles((prev) => [...prev, ...loaded].slice(0, 2));
-          onNotify?.(`已加载文件「${loaded.map((x) => x.name).join('、')}」，点发送后芝麻会先深度解析再由你决定是否安装`);
+          onNotify?.(t('adv.notify.filesLoaded', { list: loaded.map((x) => x.name).join(', ') }));
         } catch {
-          onNotify?.('文件读取失败，请确认是 UTF-8 文本或 Skill 文件');
+          onNotify?.(t('adv.notify.fileFailed'));
         }
       }
     }
@@ -1086,9 +1092,9 @@ function AdvisorView({
       const clean =
         rawClean ||
         (hasFiles
-          ? `请深度解析我上传的 Skill / 文档文件（${filesToSend.map((f) => f.name).join('、')}），告诉我它是干什么用的、哪些值得装、哪些冲突冗余、建议装到哪里，等我确认后再落库。`
+          ? t('adv.prompt.parseSkill', { files: filesToSend.map((f) => f.name).join(', ') })
           : hasImages
-            ? '请识别我发送的这张截图里的内容，以清晰表格列出关键数据，并先判断我最想做的操作（例如补全历史日/月/年收益、同步持仓/调仓或加入自选）向我确认后再执行。'
+            ? t('adv.prompt.recognizeShot')
             : '');
       if ((!clean && !hasImages && !hasFiles) || streaming) return;
 
@@ -1129,18 +1135,18 @@ function AdvisorView({
         const summaryLines = proposals.map((p) => {
           const worthCnt = p.worthItems?.length || 0;
           const warnCnt = p.conflictOrRedundantItems?.length || 0;
-          return `已深度解析 **${p.title}**（\`${p.fileName}\`）：提取出 **${worthCnt} 条高价值项**${
-            warnCnt > 0 ? `，拦截 **${warnCnt} 条冲突/冗余项**` : ''
-          }。${p.targetReason}。请在下方确认卡片中勾选要安装的条目，确认后才会写入本地库（随时可一键撤销）。`;
+          return `${t('adv.skillParsedHead', { title: p.title, file: p.fileName, worth: worthCnt })}${
+            warnCnt > 0 ? t('adv.skillParsedWarn', { count: warnCnt }) : ''
+          }${t('adv.skillParsedTail', { reason: p.targetReason })}`;
         });
 
         appendMessage(sid, {
           role: 'assistant',
           content:
             summaryLines.join('\n\n') ||
-            '未能从该文件中提取出有效规则，请确认文件内容非空且包含清晰的规则或偏好说明。',
+            t('adv.err.badSkillFile'),
           skillProposals: proposals,
-          model: '芝麻 Skill 解析引擎（确认前零写入）',
+          model: t('adv.skillEngine'),
           isPending: false,
         });
         return;
@@ -1165,12 +1171,12 @@ function AdvisorView({
       // 若点击「AI 量化回测」且尚未配置 API Key，直接离线跑一遍确定性真实复权净值回测演示
       if (sceneId === 'quant' && !hasApiKey) {
         const allSummary = computePortfolioSummaryData({ ...baseCtx, accountId: 'all' });
-        const target = allSummary.holdings[0] || funds[0] || { code: '014854', name: '嘉实中证半导体指数增强A' };
+        const target = allSummary.holdings[0] || funds[0] || { code: '014854', name: t('adv.fallbackFund') };
         const hist = await fetchQuantAdjustedHistory(target.code).catch(() => null);
         if (hist?.ok) {
           const bt = runQuantBacktest(hist.points, {
-            name: 'MA20低吸 + 满7天阶梯止盈',
-            description: '低于20日均线2%或单日跌超1.5%分批加仓5000，盈利+12%且满7天止盈35%',
+            name: t('adv.sampleStrategy'),
+            description: t('adv.sampleStrategyDesc'),
             fundCode: target.code,
             fundName: hist.fundName || target.name,
             lookbackDays: 365,
@@ -1191,16 +1197,20 @@ function AdvisorView({
         reportCard: instantCard,
         actionProposals: [],
         backtestResult: offlineBacktest,
-        model: hasApiKey ? `${providerMeta.name} · ${settings.model}` : '本机量化与查账引擎',
+        model: hasApiKey ? `${providerMeta.name} · ${settings.model}` : t('adv.localEngine'),
         isPending: hasApiKey,
       });
 
       if (!hasApiKey) {
         const localFallback = offlineBacktest
-          ? `结论判断：已在「${offlineBacktest.dsl.fundName}」近 1 年真实复权净值上完成确定性回测（T+1 零前视偏差 + 7 天赎回费风控），策略总收益 **${offlineBacktest.metrics.totalReturnPct >= 0 ? '+' : ''}${offlineBacktest.metrics.totalReturnPct}%**，最大回撤 **${offlineBacktest.metrics.maxDrawdownPct}%**。\n\n你可以直接点击上方卡片「一键启用并反哺策略库」，或点顶部「芝麻」头像进入控制中心配置 API Key，开启**自然语言自由造策略与全应用直控**。`
+          ? t('adv.conclusionBacktest', {
+              name: offlineBacktest.dsl.fundName,
+              ret: `${offlineBacktest.metrics.totalReturnPct >= 0 ? '+' : ''}${offlineBacktest.metrics.totalReturnPct}`,
+              dd: offlineBacktest.metrics.maxDrawdownPct,
+            })
           : instantCard
-            ? '结论判断：以上数据已由本机确定性引擎按你的真实持仓精确算出。\n\n点击顶部「芝麻」头像进入控制中心填入 API Key（DeepSeek / MiniMax / 通义 / Gemini）即可解锁**自然语言控 App（加自选/定时加减仓）与 AI 量化调参**。'
-            : '结论判断：当前尚未配置大模型 API Key，本机仍支持一键组合体检、重仓穿透与默认量化回测。\n\n点击顶部「芝麻」头像进入控制中心填入 API Key 后即可解锁完整私人投研搭档能力。';
+            ? `${t('adv.conclusionLocal')}\n\n${t('adv.unlockKeyHint')}`
+            : `${t('adv.conclusionNoKey')}\n\n${t('adv.unlockFull')}`;
         updateMessage(sid, assistantId, {
           content: localFallback,
           isPending: false,
@@ -1213,12 +1223,12 @@ function AdvisorView({
       abortRef.current = controller;
 
       // Option 2A：任务开始即挂载 Android 16 Live Updates / OPPO 流体云前台保活服务（静默不打扰，切后台无缝续航）
-      const taskTitle = clean.slice(0, 18) || '芝麻正在分析';
+      const taskTitle = clean.slice(0, 18) || t('adv.analyzing');
       startSesameLiveTask({
         sessionId: sid,
-        title: `芝麻 · ${taskTitle}`,
-        shortText: '思考中',
-        detail: '正在调取你的实时持仓与行情',
+        title: t('adv.taskTitle', { title: taskTitle }),
+        shortText: t('adv.state.thinking'),
+        detail: t('adv.state.fetching'),
         progress: 14,
       });
 
@@ -1297,9 +1307,9 @@ function AdvisorView({
             if (!p || p.stage === 'done') return;
             updateSesameLiveTask({
               sessionId: sid,
-              title: `芝麻 · ${taskTitle}`,
-              shortText: p.shortText || '处理中',
-              detail: p.detail || '任务推进中',
+              title: t('adv.taskTitle', { title: taskTitle }),
+              shortText: p.shortText || t('adv.state.processing'),
+              detail: p.detail || t('adv.state.running'),
               progress: p.percent || 40,
             });
           },
@@ -1309,9 +1319,9 @@ function AdvisorView({
               const label = TOOL_DISPLAY_LABELS[trace.name] || trace.name;
               updateSesameLiveTask({
                 sessionId: sid,
-                title: `芝麻 · ${taskTitle}`,
+                title: t('adv.taskTitle', { title: taskTitle }),
                 shortText: label.slice(0, 6),
-                detail: `正在${label}...`,
+                detail: t('adv.state.doing', { label }),
                 progress: ACTING_TOOL_NAMES.has(trace.name) ? 62 : 44,
               });
             } else {
@@ -1350,7 +1360,7 @@ function AdvisorView({
 
         const finalContent =
           res.text ||
-          (res.aborted ? '（已停止生成）' : '模型未返回文本内容，请检查模型配置后重试。');
+          (res.aborted ? t('adv.state.stopped') : t('adv.state.noText'));
 
         updateMessage(
           sid,
@@ -1375,8 +1385,8 @@ function AdvisorView({
             .slice(0, 88);
           completeSesameLiveTask({
             sessionId: sid,
-            title: '芝麻已完成，点开看结果',
-            summary: summaryLine || '任务已执行完毕，点击回到芝麻查看详情',
+            title: t('adv.doneTitle'),
+            summary: summaryLine || t('adv.doneSummary'),
             isBackground: isAppCurrentlyBackgrounded(),
           });
         }
@@ -1385,7 +1395,7 @@ function AdvisorView({
           sid,
           assistantId,
           {
-            content: `请求失败：${err.message}\n\n请检查「设置 → AI 模型服务」中的 API Key、模型 ID 与网络连通性。`,
+            content: t('adv.err.request', { message: err.message }),
             isPending: false,
             isError: true,
           },
@@ -1433,7 +1443,7 @@ function AdvisorView({
       if (payload.prefillPrompt) {
         setInput(payload.prefillPrompt);
       }
-      onNotify?.('请选择支付宝/天天基金截图，芝麻将自动识别并向你确认操作');
+      onNotify?.(t('adv.notify.pickScreenshot'));
       setTimeout(() => {
         imageInputRef.current?.click();
       }, 220);
@@ -1457,7 +1467,7 @@ function AdvisorView({
   const handleMinimizeToFluidCloud = async () => {
     const moved = await sendSesameToFluidCloudBackground();
     if (!moved) {
-      onNotify?.('已挂入流体云实时任务（安卓真机将自动收起至顶部流体云胶囊，完成后提醒点开）');
+      onNotify?.(t('adv.notify.fluidStarted'));
     }
   };
 
@@ -1469,7 +1479,7 @@ function AdvisorView({
       setStreaming(false);
     }
     createSession();
-    onNotify?.('已新建芝麻对话');
+    onNotify?.(t('adv.notify.newChat'));
   }, [createSession, onNotify, streaming]);
 
   const handleExecuteShortcut = useCallback(
@@ -1492,7 +1502,7 @@ function AdvisorView({
   const handleUseStrategyInChat = (skill) => {
     setStrategySheetOpen(false);
     sendMessage(
-      `请严格按照「${skill.name}」策略纪律，调用工具体检我当前账户的全部持仓，逐只指出哪些符合纪律、哪些需要调整以及具体操作比例。`,
+      t('adv.askStrategyReview', { name: skill.name }),
       'xray'
     );
   };
@@ -1500,9 +1510,9 @@ function AdvisorView({
   const handleCopyMsg = async (text) => {
     try {
       await navigator.clipboard?.writeText(text);
-      onNotify?.('已复制回复内容');
+      onNotify?.(t('adv.notify.copied'));
     } catch {
-      onNotify?.('复制失败');
+      onNotify?.(t('adv.notify.copyFailed'));
     }
   };
 
@@ -1565,7 +1575,7 @@ function AdvisorView({
               onClick={() => openSesameHub('models')}
             >
               <span className={`sesame-live-dot tone-${hasApiKey ? 'online' : 'standby'}`} />
-              <span>{hasApiKey ? providerMeta.name : '配模型'}</span>
+              <span>{hasApiKey ? providerMeta.name : t('adv.pickModel')}</span>
             </button>
           </div>
 
@@ -1587,11 +1597,11 @@ function AdvisorView({
                     </span>
                     {sc.id === 'strategies' && (
                       <span className="advisor-quick-badge num-tabular">
-                        {activeStrategies.length} 套启用
+                        {t('adv.strategiesEnabled', { count: activeStrategies.length })}
                       </span>
                     )}
                     {sc.id === 'quant' && (
-                      <span className="advisor-quick-badge">T+1 实测</span>
+                      <span className="advisor-quick-badge">{t('adv.quickBadge')}</span>
                     )}
                   </div>
                   <span className="advisor-quick-title">{sc.label}</span>
@@ -1604,16 +1614,16 @@ function AdvisorView({
           <div className="sesame-suggest-section">
             <div className="sesame-suggest-head">
               <span className="sesame-suggest-title">
-                猜你想问 · {dynamicSuggestions.phaseLabel}
+                {t('adv.suggestPrefix', { phase: dynamicSuggestions.phaseLabel })}
               </span>
               <button
                 type="button"
                 className="sesame-suggest-refresh spring-press"
                 onClick={handleRefreshSuggestions}
-                aria-label="换一批建议"
+                aria-label="{t('adv.shuffleAria')}"
               >
                 <RefreshCw size={11} strokeWidth={2.3} />
-                <span>换一批</span>
+                <span>{t('adv.shuffle')}</span>
               </button>
             </div>
             <div className="advisor-prompt-chips">
@@ -1624,7 +1634,7 @@ function AdvisorView({
                   className="advisor-prompt-chip"
                   onClick={() => {
                     if (chip.openImage) {
-                      setInput('帮我识别这张历史收益截图，列出数据并向我确认后再补全到收益日历');
+                      setInput(t('adv.prefillScreenshot'));
                       imageInputRef.current?.click();
                     } else {
                       sendMessage(chip.prompt);
@@ -1747,7 +1757,7 @@ function AdvisorView({
                       {msg.audioMemo?.dataUrl && (
                         <div className="advisor-user-audio">
                           <audio controls src={msg.audioMemo.dataUrl} preload="metadata" />
-                          <span>{msg.audioMemo.durationSec || 1}s 语音</span>
+                          <span>{t('adv.voiceMemo', { seconds: msg.audioMemo.durationSec || 1 })}</span>
                         </div>
                       )}
                       {Array.isArray(msg.images) && msg.images.length > 0 && (
@@ -1761,9 +1771,9 @@ function AdvisorView({
                                 type="button"
                                 className="advisor-user-img-btn"
                                 onClick={() => setLightboxImage(src)}
-                                aria-label="查看大图"
+                                aria-label="{t('adv.viewLargeAria')}"
                               >
-                                <img src={src} alt={im?.name || '用户截图'} className="advisor-user-img" />
+                                <img src={src} alt={im?.name || t('adv.userScreenshot')} className="advisor-user-img" />
                               </button>
                             );
                           })}
@@ -1771,7 +1781,7 @@ function AdvisorView({
                       )}
                       {msg.hadImagesCount > 0 && (!msg.images || msg.images.length === 0) && (
                         <div className="advisor-img-archived-tag">
-                          已归档 {msg.hadImagesCount} 张历史截图
+                          {t('adv.archivedImages', { count: msg.hadImagesCount })}
                         </div>
                       )}
                       {msg.content && <div className="advisor-user-text">{msg.content}</div>}
@@ -1783,7 +1793,14 @@ function AdvisorView({
                       onDeepDive={(intel) => {
                         const top = intel.matchedFunds?.[0];
                         sendMessage(
-                          `请围绕刚才推送的一手情报「${intel.title}」（来源：${intel.sourceLabel}，盘面验证：${intel.pricedIn?.label || ''}），结合我持仓「${top?.name || ''}」当前仓位占比(${top?.weightPct?.toFixed(1) || 0}%)和持有天数(${top?.avgDays ?? 0}天)，深度分析它对后续走势的实质影响，以及 15:00 前我应该如何应对？`,
+                          t('adv.askIntelDeepDive', {
+                            title: intel.title,
+                            source: intel.sourceLabel,
+                            pricedIn: intel.pricedIn?.label || '',
+                            holding: top?.name || '',
+                            weight: top?.weightPct?.toFixed(1) || 0,
+                            days: top?.avgDays ?? 0,
+                          }),
                           null,
                           []
                         );
@@ -1800,8 +1817,8 @@ function AdvisorView({
                       <span className="thinking-dot" />
                       <span>
                         {msg.reasoningChars > 0
-                          ? `芝麻正在深度推演（已思考 ${msg.reasoningChars} 字）...`
-                          : '芝麻正在结合持仓与记忆分析...'}
+                          ? t('adv.reasoning', { count: msg.reasoningChars })
+                          : t('adv.analyzingContext')}
                       </span>
                     </div>
                   ) : (
@@ -1811,7 +1828,7 @@ function AdvisorView({
                   {!isUser && !msg.isPending && msg.content && (
                     <div className="advisor-bubble-foot">
                       <span className="advisor-bubble-meta">
-                        <span className="advisor-bubble-model">{msg.model || '芝麻'}</span>
+                        <span className="advisor-bubble-model">{msg.model || t('adv.modelDefault')}</span>
                         {msgTimeLabel && (
                           <span className="advisor-bubble-time num-tabular">{msgTimeLabel}</span>
                         )}
@@ -1822,7 +1839,7 @@ function AdvisorView({
                         onClick={() => handleCopyMsg(msg.content)}
                       >
                         <Copy size={12} />
-                        <span>复制</span>
+                        <span>{t('adv.copy')}</span>
                       </button>
                     </div>
                   )}
@@ -1832,26 +1849,26 @@ function AdvisorView({
             );
           })}
           {showIdleSuggestions && (
-            <div className="sesame-idle-suggest-card" role="region" aria-label="猜你想问引导">
+            <div className="sesame-idle-suggest-card" role="region" aria-label="{...{ 'aria-label': t('adv.suggestAria') }}">
               <div className="sesame-suggest-head">
                 <span className="sesame-suggest-title">
-                  猜你想问 · {dynamicSuggestions.phaseLabel}
+                  {t('adv.suggestPrefix', { phase: dynamicSuggestions.phaseLabel })}
                 </span>
                 <div className="sesame-idle-suggest-actions">
                   <button
                     type="button"
                     className="sesame-suggest-refresh spring-press"
                     onClick={handleRefreshSuggestions}
-                    aria-label="换一批建议"
+                    {...{ 'aria-label': t('adv.shuffleAria') }}
                   >
                     <RefreshCw size={11} strokeWidth={2.3} />
-                    <span>换一批</span>
+                    <span>{t('adv.shuffle')}</span>
                   </button>
                   <button
                     type="button"
                     className="sesame-idle-dismiss-btn spring-press"
                     onClick={() => setDismissedIdleTs(Math.max(lastMsgTs, Date.now()))}
-                    aria-label="收起猜你想问"
+                    aria-label="{...{ 'aria-label': t('adv.collapseSuggestAria') }}"
                   >
                     <X size={12} strokeWidth={2.3} />
                   </button>
@@ -1865,7 +1882,7 @@ function AdvisorView({
                     className="advisor-prompt-chip"
                     onClick={() => {
                       if (chip.openImage) {
-                        setInput('帮我识别这张历史收益截图，列出数据并向我确认后再补全到收益日历');
+                        setInput(t('adv.prefillScreenshot'));
                         imageInputRef.current?.click();
                       } else {
                         sendMessage(chip.prompt);
@@ -1916,7 +1933,7 @@ function AdvisorView({
                     className="sesame-fluid-bg-btn spring-press"
                     role="button"
                     tabIndex={0}
-                    aria-label="挂入流体云后台执行"
+                    aria-label="{...{ 'aria-label': t('adv.fluidAria') }}"
                     onClick={handleMinimizeToFluidCloud}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1926,7 +1943,7 @@ function AdvisorView({
                     }}
                   >
                     <Cloud size={12} strokeWidth={2.3} />
-                    <span>挂流体云</span>
+                    <span>{t('adv.fluidPin')}</span>
                   </GlassSurface>
                 </div>
               )}
@@ -1936,18 +1953,18 @@ function AdvisorView({
                   <div
                     className="sesame-shortcuts-popover"
                     role="menu"
-                    aria-label="猜你想问与快捷指令"
+                    aria-label="{...{ 'aria-label': t('adv.suggestAria2') }}"
                   >
                     <div className="sesame-shortcuts-section-head">
-                      <span>猜你想问 · {dynamicSuggestions.phaseLabel}</span>
+                      <span>{t('adv.suggestPrefix', { phase: dynamicSuggestions.phaseLabel })}</span>
                       <button
                         type="button"
                         className="sesame-shortcuts-mini-refresh spring-press"
                         onClick={handleRefreshSuggestions}
-                        aria-label="换一批猜你想问"
+                        aria-label="{...{ 'aria-label': t('adv.shuffleAria2') }}"
                       >
                         <RefreshCw size={11} strokeWidth={2.2} />
-                        <span>换一批</span>
+                        <span>{t('adv.shuffle')}</span>
                       </button>
                     </div>
                     <div className="sesame-shortcuts-suggest-list">
@@ -1960,7 +1977,7 @@ function AdvisorView({
                           onClick={() => {
                             setShortcutsOpen(false);
                             if (chip.openImage) {
-                              setInput('帮我识别这张历史收益截图，列出数据并向我确认后再补全到收益日历');
+                              setInput(t('adv.prefillScreenshot'));
                               imageInputRef.current?.click();
                             } else {
                               sendMessage(chip.prompt);
@@ -1978,7 +1995,7 @@ function AdvisorView({
                     <div className="sesame-shortcuts-list">
                       {enabledShortcuts.length === 0 ? (
                         <div className="sesame-shortcuts-empty">
-                          暂未开启快捷指令，点下方管理可勾选或自定义
+                          {t('adv.shortcutsEmpty')}
                         </div>
                       ) : (
                         enabledShortcuts.map((sc) => {
@@ -2000,7 +2017,7 @@ function AdvisorView({
                                 />
                               </span>
                               <span className="sesame-shortcut-item-label">
-                                {sc.kind === 'intel' && scanningIntel ? '巡检中...' : sc.label}
+                                {sc.kind === 'intel' && scanningIntel ? t('adv.patrollingShort') : sc.label}
                               </span>
                             </button>
                           );
@@ -2017,7 +2034,7 @@ function AdvisorView({
                         }}
                       >
                         <Plus size={12} strokeWidth={2.3} />
-                        <span>新对话</span>
+                        <span>{t('adv.newChatShort')}</span>
                       </button>
                       <button
                         type="button"
@@ -2025,7 +2042,7 @@ function AdvisorView({
                         onClick={() => openSesameHub('shortcuts')}
                       >
                         <Settings2 size={12} strokeWidth={2.1} />
-                        <span>管理指令</span>
+                        <span>{t('adv.manageShortcuts')}</span>
                       </button>
                     </div>
                   </div>
@@ -2045,14 +2062,14 @@ function AdvisorView({
                         type="button"
                         className="advisor-pending-remove"
                         onClick={() => handleRemovePendingImage(im.id)}
-                        aria-label="移除图片"
+                        aria-label="{...{ 'aria-label': t('adv.removeImage') }}"
                       >
                         <X size={11} strokeWidth={2.5} />
                       </button>
                     </div>
                   ))}
                   <span className="advisor-pending-hint">
-                    已选 {pendingImages.length} 张图 · 直接发送即可识图分析
+                    {t('adv.selectedImages', { count: pendingImages.length })}
                   </span>
                 </div>
               )}
@@ -2067,14 +2084,14 @@ function AdvisorView({
                         type="button"
                         className="advisor-pending-file-del"
                         onClick={() => handleRemovePendingFile(f.id)}
-                        aria-label={`移除文件 ${f.name}`}
+                        aria-label={t('adv.removeFile', { name: f.name })}
                       >
                         <X size={11} />
                       </button>
                     </span>
                   ))}
                   <span className="advisor-pending-hint">
-                    点发送后先深度解析，由你确认再安装
+                    {t('adv.parseBeforeInstall')}
                   </span>
                 </div>
               )}
@@ -2086,8 +2103,8 @@ function AdvisorView({
                     pendingImages.length > 0 || pendingFiles.length > 0 ? 'has-media' : ''
                   }`}
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="上传图片或 Skill/文档文件"
-                  title="上传截图、SKILL.md、.txt、.json 文件"
+                  aria-label="{...{ 'aria-label': t('adv.uploadTitle') }}"
+                  title="{...{ title: t('adv.uploadDesc') }}"
                 >
                   <Paperclip size={16} strokeWidth={2.1} />
                 </button>
@@ -2101,9 +2118,9 @@ function AdvisorView({
                     hapticLight();
                     setShortcutsOpen((v) => !v);
                   }}
-                  aria-label={shortcutsOpen ? '收起猜你想问与快捷指令' : '打开猜你想问与快捷指令'}
+                  aria-label={shortcutsOpen ? t('adv.toggleSuggestCollapse') : t('adv.toggleSuggestExpand')}
                   aria-expanded={shortcutsOpen}
-                  title="猜你想问与快捷指令"
+                  title={t('adv.suggestAria2')}
                 >
                   <Sparkles size={16} strokeWidth={2.1} />
                 </button>
@@ -2114,10 +2131,10 @@ function AdvisorView({
                   rows={1}
                   placeholder={
                     pendingFiles.length > 0
-                      ? '可补充说明，或直接发送解析 Skill...'
+                      ? t('adv.composerHint.detail')
                       : pendingImages.length > 0
-                        ? '补句说明，或直接发送...'
-                        : '发截图、喂Skill或问芝麻...'
+                        ? t('adv.composerHint.short')
+                        : t('adv.composerHint.mini')
                   }
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -2133,7 +2150,7 @@ function AdvisorView({
                     type="button"
                     className="advisor-send-btn is-stop"
                     onClick={handleStop}
-                    aria-label="停止生成"
+                    aria-label="{...{ 'aria-label': t('adv.stopGenerating') }}"
                   >
                     <Square size={14} fill="currentColor" />
                   </button>
@@ -2147,7 +2164,7 @@ function AdvisorView({
                       pendingFiles.length === 0
                     }
                     onClick={() => sendMessage(input)}
-                    aria-label="发送消息"
+                    aria-label="{...{ 'aria-label': t('adv.send') }}"
                   >
                     <Send size={15} strokeWidth={2.2} />
                   </button>
@@ -2159,27 +2176,27 @@ function AdvisorView({
           document.body
         )}
 
-      {/* 大图预览灯箱 */}
+      {/* {...{ 'aria-label': t('adv.largePreview') }}灯箱 */}
       {lightboxImage &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             className="advisor-lightbox-backdrop"
             role="dialog"
-            aria-label="图片预览"
+            aria-label="{...{ 'aria-label': t('adv.imagePreview') }}"
             onClick={() => setLightboxImage(null)}
           >
             <button
               type="button"
               className="advisor-lightbox-close"
               onClick={() => setLightboxImage(null)}
-              aria-label="关闭大图预览"
+              aria-label="{...{ 'aria-label': t('adv.closePreview') }}"
             >
               <X size={20} />
             </button>
             <img
               src={lightboxImage}
-              alt="大图预览"
+              alt={t('adv.largePreview')}
               className="advisor-lightbox-img"
               onClick={(e) => e.stopPropagation()}
             />
@@ -2206,7 +2223,7 @@ function AdvisorView({
       <Sheet
         open={strategySheetOpen}
         onOpenChange={setStrategySheetOpen}
-        title="基金策略合集（Skill & 量化）"
+        title="t('adv.strategyCollection')"
         closeButton
         snapPoints={[0.9]}
         fadeFromIndex={0}

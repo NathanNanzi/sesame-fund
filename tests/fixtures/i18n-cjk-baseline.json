@@ -3,7 +3,6 @@
   "updatedAt": "2026-12-12",
   "counts": {
     "src/App.jsx": 8,
-    "src/components/advisor/AdvisorView.jsx": 131,
     "src/components/calendar/ProfitCalendarView.jsx": 58,
     "src/components/chart/CommunityDanmakuOverlay.jsx": 8,
     "src/components/chart/FundChart.jsx": 31,
