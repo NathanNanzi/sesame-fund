@@ -30,6 +30,7 @@ const {
   setLocale,
   t,
   subscribeLocale,
+  ensureLocaleLoaded,
 } = await import('../src/i18n/index.js');
 
 test('i18n 不变量 1：中文与英文字典 key 必须完全一致（不多不少）', () => {
@@ -58,11 +59,13 @@ test('i18n 不变量 2：每个词条都不能是空字符串，且变量占位�
   }
 });
 
-test('i18n 不变量 3：t() 按语言取值，缺失 key 安全回退不抛错', () => {
+test('i18n 不变量 3：t() 按语言取值，缺失 key 安全回退不抛错', async () => {
   setLocale('zh-CN');
   assert.equal(t('nav.portfolio'), '持有');
 
+  // 英文词典按需加载：先 await，再断言取到英文
   setLocale('en-US');
+  assert.equal(await ensureLocaleLoaded(), true, '英文词典必须能按需加载');
   assert.equal(t('nav.portfolio'), 'Holdings');
 
   // 缺 key：回退到 key 本身，绝不放 undefined 到界面上
@@ -151,4 +154,18 @@ test('i18n 不变量 8：受支持语言列表与词典文件一一对应', () =
     assert.ok(fs.existsSync(file), `缺少词典文件：${locale}.js`);
   }
   assert.ok(SUPPORTED_LOCALES.includes(DEFAULT_LOCALE), '默认语言必须在受支持列表内');
+});
+
+test('i18n 不变量 9：非默认语言必须按需加载，不许把每门语言都打进首屏', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/i18n/index.js'), 'utf8');
+  assert.match(
+    src,
+    /LAZY_DICTS/,
+    '非默认语言必须走 LAZY_DICTS，否则首屏 JS 会随语言数量线性增长'
+  );
+  assert.match(src, /import\('\.\/messages\/en-US\.js'\)/, '英文词典必须是动态 import');
+  assert.ok(
+    !/^import enUS from/m.test(src),
+    '英文词典不得静态 import 进内核（会被打进首屏）'
+  );
 });

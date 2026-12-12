@@ -17,14 +17,27 @@ import useSettingsStore from '../../store/useSettingsStore';
 import { fetchFundProfile, todayChinaDateStr } from '../../services/fundProfileService';
 import { fetchFundHistory } from '../../services/fundService';
 import { isValidLiveEstimation } from '../../utils/marketHours';
+import { WEEKDAY_KEYS, getLocale, t, useI18n } from '../../i18n';
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 const VIEW_OPTIONS = [
-  { value: 'day', label: '日' },
-  { value: 'month', label: '月' },
-  { value: 'year', label: '年' },
+  { value: 'day', labelKey: 'pa.calview.day' },
+  { value: 'month', labelKey: 'pa.calview.month' },
+  { value: 'year', labelKey: 'pa.calview.year' },
 ];
+
+/** 月份短名交给 Intl：中文「1月」、英文「Jan」 */
+function monthShortLabels() {
+  const locale = getLocale();
+  return Array.from({ length: 12 }, (_, i) => {
+    try {
+      return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(
+        new Date(Date.UTC(2020, i, 1))
+      );
+    } catch {
+      return String(i + 1);
+    }
+  });
+}
 
 /**
  * 完整收益数字格式化（不缩略 k / w / 万，彻底保留真实数值）
@@ -62,6 +75,8 @@ function isTxActiveOnDate(tx, date) {
 }
 
 function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
+  // 订阅语言变化：切换语言时日历文案与月份/星期格式即时刷新
+  useI18n();
   const { accounts, selectedAccountId, selectAccount } = useAccountStore();
   const funds = useFundStore((s) => s.funds);
   const estimations = useFundStore((s) => s.estimations);
@@ -77,7 +92,8 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'month' | 'year'
   const [currentYear, setCurrentYear] = useState(thisYear);
   const [currentMonth, setCurrentMonth] = useState(now.getMonth()); // 0-11
-  const [yearRangeEnd, setYearRangeEnd] = useState(thisYear); // 近6年窗口结束年份
+  // end year of the six-year window
+  const [yearRangeEnd, setYearRangeEnd] = useState(thisYear);
   const [selectedDate, setSelectedDate] = useState(todayChinaDateStr());
   const [histories, setHistories] = useState({});
   const [loading, setLoading] = useState(false);
@@ -263,7 +279,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
       result[rec.periodKey].total = parseFloat((result[rec.periodKey].total + rec.amount).toFixed(2));
       result[rec.periodKey].items.push({
         code: 'HIST',
-        name: rec.note || '历史收益补录',
+        name: rec.note || t('cal.noteBackfill'),
         profit: rec.amount,
         changePercent: rec.returnRate ?? 0,
         isBackfilled: true,
@@ -294,10 +310,10 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
 
     const active = winCount + lossCount;
     return {
-      titleLabel: '本月累计盈亏',
-      winLossLabel: '盈/亏天数',
-      rateLabel: '日胜率',
-      extremeLabel: '单日极值',
+      titleLabel: t('cal.month.titleLabel'),
+      winLossLabel: t('cal.month.winLoss'),
+      rateLabel: t('cal.month.rate'),
+      extremeLabel: t('cal.month.extreme'),
       total: parseFloat(total.toFixed(2)),
       winCount,
       lossCount,
@@ -378,10 +394,10 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
 
     const active = winCount + lossCount;
     return {
-      titleLabel: `${currentYear}年累计盈亏`,
-      winLossLabel: '盈/亏月数',
-      rateLabel: '月胜率',
-      extremeLabel: '单月极值',
+      titleLabel: t('cal.year.titleLabel', { year: currentYear }),
+      winLossLabel: t('cal.year.winLoss'),
+      rateLabel: t('cal.year.rate'),
+      extremeLabel: t('cal.year.extreme'),
       monthlyTotals,
       monthlyHasData,
       total: parseFloat(yearTotal.toFixed(2)),
@@ -463,10 +479,10 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
 
     const active = winCount + lossCount;
     return {
-      titleLabel: `${sixYears[0]} - ${sixYears[5]}年累计`,
-      winLossLabel: '盈/亏年数',
-      rateLabel: '年胜率',
-      extremeLabel: '单年极值',
+      titleLabel: t('cal.range.titleLabel', { from: sixYears[0], to: sixYears[5] }),
+      winLossLabel: t('cal.range.winLoss'),
+      rateLabel: t('cal.range.rate'),
+      extremeLabel: t('cal.range.extreme'),
       items,
       total: parseFloat(total.toFixed(2)),
       winCount,
@@ -480,7 +496,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
   // 共享平滑非线性柱状图配置（月档 12 柱 / 年档 6 柱）
   const barChartOption = useMemo(() => {
     const isMonthMode = viewMode === 'month';
-    const labels = isMonthMode ? MONTHS : yearModeSummary.items.map((i) => String(i.year));
+    const labels = isMonthMode ? monthShortLabels() : yearModeSummary.items.map((i) => String(i.year));
     const values = isMonthMode
       ? monthModeSummary.monthlyTotals
       : yearModeSummary.items.map((i) => i.total);
@@ -514,8 +530,8 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
         formatter: (params) => {
           const p = params?.[0];
           const v = Number(p?.value || 0);
-          const title = isMonthMode ? p.axisValue : `${p.axisValue}年`;
-          return `${title}<br/>盈亏：<strong style="color:${v >= 0 ? riseClr : fallClr}">${v >= 0 ? '+' : ''}¥${v.toFixed(2)}</strong>`;
+          const title = isMonthMode ? p.axisValue : t('cal.yearLabel', { year: p.axisValue });
+          return `${title}<br/>${t('cal.tooltip')}<strong style="color:${v >= 0 ? riseClr : fallClr}">${v >= 0 ? '+' : ''}¥${v.toFixed(2)}</strong>`;
         },
       },
       xAxis: {
@@ -592,10 +608,10 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
 
   const periodTitleText =
     viewMode === 'day'
-      ? `${currentYear}年${currentMonth + 1}月`
+      ? t('cal.period.month', { year: currentYear, month: currentMonth + 1 })
       : viewMode === 'month'
-        ? `${currentYear}年`
-        : `${sixYears[0]} - ${sixYears[5]}年`;
+        ? t('cal.period.year', { year: currentYear })
+        : t('cal.period.range', { from: sixYears[0], to: sixYears[5] });
 
   return (
     <div className="tab-page calendar-page">
@@ -606,7 +622,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
           className={`account-pill ${selectedAccountId === 'all' ? 'active' : ''}`}
           onClick={() => selectAccount('all')}
         >
-          全部账户
+          {t('portfolio.account.all')}
         </button>
         {accounts.map((acc) => (
           <button
@@ -627,7 +643,9 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
           >
             <PlusCircle size={12} strokeWidth={2.2} />
             <span>
-              补录历史{scopedHistoricalPnl.length > 0 ? `(${scopedHistoricalPnl.length})` : ''}
+              {scopedHistoricalPnl.length > 0
+                ? t('cal.backfillCount', { count: scopedHistoricalPnl.length })
+                : t('cal.backfill')}
             </span>
           </button>
         )}
@@ -640,7 +658,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
             type="button"
             className="cal-arrow-btn spring-press"
             onClick={handlePrevPeriod}
-            aria-label="上一期"
+            {...{ 'aria-label': t('pa.prevPeriod') }}
           >
             <ChevronLeft size={16} strokeWidth={2.2} />
           </button>
@@ -650,14 +668,14 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
             className="cal-arrow-btn spring-press"
             onClick={handleNextPeriod}
             disabled={viewMode === 'year' && yearRangeEnd >= thisYear}
-            aria-label="下一期"
+            {...{ 'aria-label': t('pa.nextPeriod') }}
           >
             <ChevronRight size={16} strokeWidth={2.2} />
           </button>
         </div>
 
         <SegmentedControl
-          aria-label="收益维度切换"
+          {...{ 'aria-label': t('cal.aria.dimension') }}
           size="sm"
           value={viewMode}
           onChange={setViewMode}
@@ -719,7 +737,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
       {loading && (
         <div className="chart-loading" style={{ height: 56 }}>
           <div className="loading-spinner" />
-          <span>回算历史净值收益中...</span>
+          <span>{t('cal.rebuilding')}</span>
         </div>
       )}
 
@@ -728,9 +746,9 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
           <div className="apple-empty-icon">
             <CalendarDays size={24} strokeWidth={1.9} />
           </div>
-          <h3 className="empty-guide-title">暂无持仓收益记录</h3>
+          <h3 className="empty-guide-title">{t('cal.empty.title')}</h3>
           <p className="empty-guide-desc">
-            在「持有」页快捷录入或买入基金后，这里会根据你的确认份额与每日真实净值自动回算日、月、年收益。
+            {t('cal.empty.desc')}
           </p>
         </div>
       ) : viewMode === 'day' ? (
@@ -738,9 +756,9 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
           {/* 「日」档位：1~31 日圆角正方形日历网格 */}
           <div className="calendar-grid-card">
             <div className="calendar-weekdays">
-              {WEEKDAYS.map((w) => (
-                <div key={w} className="calendar-weekday">
-                  {w}
+              {WEEKDAY_KEYS.map((key) => (
+                <div key={key} className="calendar-weekday">
+                  {t(key)}
                 </div>
               ))}
             </div>
@@ -771,7 +789,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
                   >
                     <span className="day-num num-tabular">
                       {cell.day}
-                      {info?.isEstimated && <span className="day-est-dot">估</span>}
+                      {info?.isEstimated && <span className="day-est-dot">{t('pa.estBadge')}</span>}
                     </span>
                     {info && (
                       <span className={`day-pnl num-tabular pnl-len-${pnlTier}`}>{pnlText}</span>
@@ -787,10 +805,12 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
             <div className="holding-toolbar">
               <div className="cal-detail-title-wrap">
                 <span className="section-title-sm num-tabular">
-                  {selectedDayInfo?.isEstimated ? `${selectedDate} 明细` : `${selectedDate} 收益明细`}
+                  {selectedDayInfo?.isEstimated
+                    ? t('cal.dayDetailPlain', { date: selectedDate })
+                    : t('cal.dayDetail', { date: selectedDate })}
                 </span>
                 {selectedDayInfo?.isEstimated && (
-                  <span className="est-tag tag-est">含盘中估算</span>
+                  <span className="est-tag tag-est">{t('cal.inclEstimate')}</span>
                 )}
               </div>
               {selectedDayInfo && (
@@ -827,7 +847,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
                       <span className="cal-item-name">{item.name}</span>
                       <span className="cal-item-code num-tabular">
                         {item.code}
-                        {item.isEstimated ? ' · 盘中估算' : ''}
+                        {item.isEstimated ? t('cal.estSuffix') : ''}
                       </span>
                     </div>
                     <div className="cal-item-right num-tabular">
@@ -850,7 +870,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
                 ))}
               </div>
             ) : (
-              <div className="card-empty">当日无已确认持仓净值波动（休市或未建仓）</div>
+              <div className="card-empty">{t('cal.cardEmpty')}</div>
             )}
           </div>
         </div>
@@ -914,7 +934,7 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
                       setViewMode('month');
                     }}
                   >
-                    <span className="sq-year-label num-tabular">{item.year}年</span>
+                    <span className="sq-year-label num-tabular">{t('cal.yearLabel', { year: item.year })}</span>
                     <span
                       className={`sq-year-val num-tabular ${
                         item.hasData && item.total > 0
@@ -927,7 +947,9 @@ function ProfitCalendarView({ onSelectFund, onOpenHistoricalPnl }) {
                       {!item.hasData ? '--' : formatFullPnl(item.total, true)}
                     </span>
                     <span className="sq-year-sub num-tabular">
-                      {activeDays > 0 ? `${item.winDays}赚 · ${item.lossDays}亏` : '无记录'}
+                      {activeDays > 0
+                  ? t('cal.winLossDays', { win: item.winDays, loss: item.lossDays })
+                  : t('cal.noRecords')}
                     </span>
                   </button>
                 );

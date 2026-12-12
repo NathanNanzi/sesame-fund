@@ -3,11 +3,9 @@
   "updatedAt": "2026-12-12",
   "counts": {
     "src/App.jsx": 8,
-    "src/components/calendar/ProfitCalendarView.jsx": 58,
     "src/components/chart/CommunityDanmakuOverlay.jsx": 8,
     "src/components/chart/FundChart.jsx": 31,
     "src/components/detail/FundDetailHeader.jsx": 8,
-    "src/components/detail/FundDetailPage.jsx": 54,
     "src/components/detail/FundThresholdCard.jsx": 13,
     "src/components/detail/QuantSignalPanel.jsx": 2,
     "src/components/layout/Sidebar.jsx": 17,

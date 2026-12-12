@@ -12,16 +12,49 @@
 
 import { useSyncExternalStore } from 'react';
 import zhCN from './messages/zh-CN.js';
-import enUS from './messages/en-US.js';
 
 export const DEFAULT_LOCALE = 'zh-CN';
 export const SUPPORTED_LOCALES = ['zh-CN', 'en-US'];
 export const LOCALE_STORAGE_KEY = 'yangji-locale';
 
+/**
+ * 语言包按需加载：中文是默认语言、也是绝大多数用户（首屏只带它），
+ * 英文词典走动态 import，切到英文或系统是英文时才拉取。
+ * 这样首屏 JS 不会随语言数量线性增长——加第三门语言也只是一条 lazy import。
+ */
 const DICTS = {
   'zh-CN': zhCN,
-  'en-US': enUS,
 };
+
+const LAZY_DICTS = {
+  'en-US': () => import('./messages/en-US.js').then((m) => m.default),
+};
+
+let lazyLoading = null;
+
+/**
+ * 确保当前语言的词典已就绪。bootstrap 里 await 一次，之后 t() 全是同步调用。
+ * 失败不阻塞启动：缺词典时回退中文，界面不会崩。
+ */
+export async function ensureLocaleLoaded(locale = getLocale()) {
+  if (DICTS[locale]) return true;
+  const loader = LAZY_DICTS[locale];
+  if (!loader) return false;
+  if (!lazyLoading) {
+    lazyLoading = loader()
+      .then((dict) => {
+        DICTS[locale] = dict;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        lazyLoading = null;
+      });
+  }
+  const ok = await lazyLoading;
+  if (ok) for (const fn of listeners) fn();
+  return ok;
+}
 
 /** 周一为起点的星期 key（中文「一二三…日」、英文「Mon…Sun」由词典给出） */
 export const WEEKDAY_KEYS = [
