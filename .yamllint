@@ -1,0 +1,16 @@
+# yamllint 配置（服务本项目 GitHub Actions workflow）
+# 设计取舍：
+# 1) `line-length` 放宽到 120：GitHub Actions 的 `uses:` 必须单行写满 40 位 commit SHA
+#    以锁定供应链（防 action 被投毒），这是安全要求，不应被 80 字符限制否决。
+# 2) `truthy.check-keys: false`：`.github/workflows/*.yml` 里的 `on:` 是合法键名，
+#    不是 YAML 1.1 的布尔字面量，不应误报。
+# 3) `document-start: disable`：workflow 文件无需强制 `---` 头。
+extends: default
+
+rules:
+  line-length:
+    max: 120
+    level: warning
+  truthy:
+    check-keys: false
+  document-start: disable

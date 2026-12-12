@@ -5,17 +5,21 @@
 ## 1. 开发与校验流程
 
 ```bash
-# 安装依赖
+# 安装依赖（Node 版本见 .nvmrc，建议 nvm use）
 npm ci
 
 # 启动开发服务器
 npm run dev
 
-# 提交 PR 前必须确保以下三项全绿
+# 提交 PR 前必须确保以下三项全绿（与 CI 完全一致）
 npm run lint
 node --test tests/*.test.mjs
 npm run build
 ```
+
+> **CI 自动验证**：任何 PR 与 push 到 `main` 都会自动运行 [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)，
+> 包含 lint / 全量单测 / 生产构建 / Android 原生单测与 debug APK 打包。
+> 本地跑通上面三条命令，基本就能一次过 CI。
 
 ## 2. 核心工程与合规底线
 
