@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DisplayRefreshPlugin.class);
         registerPlugin(SesameLiveActivityPlugin.class);
         registerPlugin(NativeHapticsPlugin.class);
+        registerPlugin(SesameKeystorePlugin.class);
         super.onCreate(savedInstanceState);
         DisplayRefreshPlugin.applyMaxRefreshRate(this);
         SesameLiveActivityPlugin.handleLaunchIntent(getIntent());

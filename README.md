@@ -105,7 +105,26 @@ VITE_DEEPSEEK_BASE_URL=https://api.deepseek.com
 VITE_DEEPSEEK_MODEL=deepseek-chat
 ```
 
-> 也可以完全跳过 `.env`，启动应用后直接在 **「设置 → AI 模型服务」** 中配置任意兼容的大模型厂商与 API Key（所有密钥仅保存在本机 `localStorage`）。
+> 也可以完全跳过 `.env`，启动应用后直接在 **「设置 → AI 模型服务」** 中配置任意兼容的大模型厂商与 API Key。
+
+<details>
+<summary>API Key 在本机怎么存的（点开看威胁模型）</summary>
+
+**三层分离 + 硬件背书**，不是"放在 localStorage 里"那么简单：
+
+| 层 | 内容 | 位置 |
+| :--- | :--- | :--- |
+| 业务配置 | 不含任何 Key | `localStorage` |
+| API Key 密文 | AES-GCM 256，每次随机 IV | `localStorage`（另一个 key） |
+| 包装密钥 | 256bit 随机 | **Android：由 Android Keystore 硬件加密后存放（StrongBox 优先，回退 TEE）**；Web / iOS：`IndexedDB` |
+
+**防住**：localStorage 导出、备份还原、DevTools 一眼看明文、拷走 IndexedDB 文件后直接读取、adb backup。
+
+**防不住**：应用进程被注入、设备解锁状态下的内存抓取。真正的完全隔离需要用户口令 + 硬件密钥派生，本项目没有做。
+
+iOS 侧目前只做到 Web 层（IndexedDB）。接 Keychain 是下一步，README 不假装它已经做了。
+
+</details>
 
 ### 3. 启动本地开发服务
 
