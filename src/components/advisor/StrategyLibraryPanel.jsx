@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import useStrategyStore from '../../store/useStrategyStore';
 import { exportStrategyAsMarkdown } from '../../data/builtinStrategies';
+import { t, useI18n } from '../../i18n';
 
 async function copyText(text) {
   try {
@@ -43,20 +44,11 @@ async function copyText(text) {
   }
 }
 
-const SAMPLE_SKILL_TEMPLATE = `---
-name: 宽基估值温度定投
-category: 估值定投
-description: 按指数估值分位动态调整每周定投倍数，低估多买、高估止盈
-tags: [沪深300, 估值分位, 定投]
----
-
-# 宽基估值温度定投
-
-- 指数 PE/PB 处于近 5 年 30% 分位以下时，定投金额放大至 1.5 倍
-- 处于 30%~70% 正常区间时，维持 1.0 倍基准定投
-- 超过 80% 高估区间时暂停定投，并按 20% 阶梯分批止盈`;
+const SAMPLE_SKILL_TEMPLATE_KEY = 'sl.sampleTemplate';
 
 export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = null }) {
+  // 订阅语言变化：切换语言时策略库文案即时刷新
+  useI18n();
   const enabledMap = useStrategyStore((s) => s.enabledMap);
   const customStrategies = useStrategyStore((s) => s.customStrategies);
   const getAllStrategies = useStrategyStore((s) => s.getAllStrategies);
@@ -77,13 +69,13 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
   const handleImportSubmit = () => {
     const res = importFromText(importText);
     if (!res.ok) {
-      setImportError(res.error || '策略格式无法解析');
+      setImportError(res.error || t('sl.parseFailed'));
       return;
     }
     setImportError('');
     setImportText('');
     setShowImport(false);
-    onNotify?.(`已导入 ${res.strategies.length} 套策略 Skill 并自动启用`);
+    onNotify?.(t('sl.importedCount', { count: res.strategies.length }));
   };
 
   const handleFileChange = (e) => {
@@ -94,12 +86,12 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
       const content = String(reader.result || '');
       const res = importFromText(content, file.name);
       if (!res.ok) {
-        setImportError(res.error || '文件解析失败');
+        setImportError(res.error || t('sl.fileFailed'));
         setShowImport(true);
       } else {
         setImportError('');
         setShowImport(false);
-        onNotify?.(`已从文件导入「${res.strategies[0]?.name || file.name}」`);
+        onNotify?.(t('sl.importedOne', { name: res.strategies[0]?.name || file.name }));
       }
     };
     reader.readAsText(file);
@@ -109,7 +101,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
   const handleCopySkill = async (skill) => {
     const md = exportStrategyAsMarkdown(skill);
     const ok = await copyText(md);
-    onNotify?.(ok ? `已复制「${skill.name}」为 SKILL.md 格式` : '复制失败');
+    onNotify?.(ok ? t('sl.copied', { name: skill.name }) : t('sl.copyFailed'));
   };
 
   return (
@@ -117,10 +109,10 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
       <div className="strategy-lib-banner">
         <div className="strategy-lib-banner-info">
           <span className="strategy-lib-count">
-            已启用 <strong>{activeCount}</strong> / {strategies.length} 套策略 Skill
+            {t('sl.enabledCount')} <strong>{activeCount}</strong> {t('sl.enabledOf', { total: strategies.length })}
           </span>
           <span className="strategy-lib-sub">
-            启用的策略将自动注入「智囊」全局对话与单只基金 AI 诊断
+            {t('sl.enabledHint')}
           </span>
         </div>
         <div className="strategy-lib-banner-actions">
@@ -130,7 +122,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
             onClick={() => setShowImport((v) => !v)}
           >
             <Plus size={14} strokeWidth={2.4} />
-            <span>{showImport ? '收起导入' : '导入策略'}</span>
+            <span>{showImport ? t('sl.collapseImport') : t('sl.importStrategy')}</span>
           </button>
           <button
             type="button"
@@ -138,7 +130,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload size={14} strokeWidth={2.1} />
-            <span>选文件</span>
+            <span>{t('sl.pickFile')}</span>
           </button>
           <input
             ref={fileInputRef}
@@ -155,7 +147,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
           <div className="strategy-import-head">
             <span className="strategy-import-title">
               <FileCode2 size={15} strokeWidth={2.1} />
-              <span>导入策略包（支持 SKILL.md / JSON / 规则文本）</span>
+              <span>{t('sl.pasteTitle')}</span>
             </span>
             <button
               type="button"
@@ -165,13 +157,13 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                 setImportError('');
               }}
             >
-              填入示例模板
+              {t('sl.fillDemo')}
             </button>
           </div>
           <textarea
             className="settings-textarea strategy-import-textarea"
             rows={6}
-            placeholder="粘贴标准 SKILL.md、JSON 策略包，或直接写下你的买/卖纪律规则..."
+            {...{ placeholder: t('sl.pastePlaceholder') }}
             value={importText}
             onChange={(e) => {
               setImportText(e.target.value);
@@ -187,7 +179,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
               onClick={handleImportSubmit}
             >
               <CheckCircle2 size={15} />
-              <span>解析并启用策略</span>
+              <span>{t('sl.parseAndEnable')}</span>
             </button>
           </div>
         </div>
@@ -210,18 +202,18 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                   <div className="strategy-skill-title-row">
                     <span className="strategy-skill-name">{skill.name}</span>
                     <span className={`strategy-skill-badge ${skill.source === 'imported' ? 'is-custom' : ''}`}>
-                      {skill.source === 'imported' ? '导入 Skill' : skill.category}
+                      {skill.source === 'imported' ? t('sl.importSkill') : skill.category}
                     </span>
                   </div>
                   <p className="strategy-skill-desc">{skill.summary}</p>
                 </button>
                 <div className="strategy-skill-switch">
                   <Switch
-                    aria-label={`启用${skill.name}`}
+                    aria-label={t('sl.enableAria', { name: skill.name })}
                     checked={Boolean(skill.enabled)}
                     onCheckedChange={(val) => {
                       toggleStrategy(skill.id, val);
-                      onNotify?.(`${val ? '已启用' : '已停用'}策略「${skill.name}」`);
+                      onNotify?.(t('sl.toggled', { state: val ? t('sl.stateEnabled') : t('sl.stateDisabled'), name: skill.name }));
                     }}
                   />
                 </div>
@@ -240,7 +232,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                   className="strategy-expand-btn"
                   onClick={() => setExpandedId(isOpen ? null : skill.id)}
                 >
-                  <span>{isOpen ? '收起规则' : '查看规则'}</span>
+                  <span>{isOpen ? t('sl.collapseRules') : t('sl.viewRules')}</span>
                   {isOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 </button>
               </div>
@@ -259,7 +251,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                         className="strategy-lib-btn primary"
                         onClick={() => onUseStrategyInChat(skill)}
                       >
-                        用此策略体检持仓
+                        {t('sl.useToReview')}
                       </button>
                     )}
                     <button
@@ -268,7 +260,7 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                       onClick={() => handleCopySkill(skill)}
                     >
                       <Copy size={13} />
-                      <span>导出 SKILL.md</span>
+                      <span>{t('sl.exportMd')}</span>
                     </button>
                     {skill.source === 'imported' && (
                       <button
@@ -276,11 +268,11 @@ export default function StrategyLibraryPanel({ onNotify, onUseStrategyInChat = n
                         className="strategy-lib-btn danger"
                         onClick={() => {
                           removeCustomStrategy(skill.id);
-                          onNotify?.(`已删除策略「${skill.name}」`);
+                          onNotify?.(t('sl.deleted', { name: skill.name }));
                         }}
                       >
                         <Trash2 size={13} />
-                        <span>删除</span>
+                        <span>{t('sl.delete')}</span>
                       </button>
                     )}
                   </div>

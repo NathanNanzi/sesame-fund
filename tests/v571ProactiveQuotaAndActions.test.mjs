@@ -472,7 +472,12 @@ test('v5.7.1 不变量 6（UI 与调度优先级）：界面透明展示快讯�
   const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.jsx'), 'utf8');
 
   assert.match(ctrlSrc, /deriveIntelSubQuota/);
-  assert.match(ctrlSrc, /严守每日上限与夜间免打扰/);
+  // 文案已走 i18n：校验 key 被使用，且中英词典都补齐了对应词条
+  assert.match(ctrlSrc, /t\('pf\.hardCap'\)/);
+  const zhDict = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/zh-CN.js'), 'utf8');
+  const enDict = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/en-US.js'), 'utf8');
+  assert.match(zhDict, /'pf\.hardCap':\s*'严守每日上限与夜间免打扰'/);
+  assert.match(enDict, /'pf\.hardCap':/);
   assert.doesNotMatch(ctrlSrc, /突破配额与静默直推/, '不得再出现诱导突破上限与免打扰的开关文案');
 
   const decIdx = appSrc.indexOf('runPortfolioDecisionPatrol');
