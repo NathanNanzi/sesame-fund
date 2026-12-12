@@ -8,6 +8,13 @@ import { syncMobileStatusBar } from '../utils/mobileInit';
 import { clampHapticIntensity, normalizeHapticEngine, syncHapticsConfig } from '../utils/haptics';
 import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 import {
+  applySecrets,
+  extractSecrets,
+  getKeyVault,
+  persistSecrets,
+  stripSecrets,
+} from '../utils/secureKeyStore';
+import {
   AI_PROVIDERS,
   detectProviderFromUrl,
   getProviderById,
@@ -302,7 +309,13 @@ function loadSettings() {
   try {
     const migrated = loadWithMigration(STORAGE_KEY);
     if (!migrated) return getDefaultSettings();
-    const parsed = normalizeSettings(migrated);
+    // 落盘配置里不含任何 Key；Key 由 secureKeyStore 解密后回填。
+    // 注意：老版本用户的明文 Key 此刻还在配置里 —— 必须先用它兜底，否则会当场丢失，
+    // 真正的搬迁由 migrateLegacySecrets() 在 bootstrap 里完成（密文写成功后才抹掉明文）。
+    const fromVault = getKeyVault().peek();
+    const legacy = extractSecrets(migrated);
+    const usableSecrets = Object.keys(fromVault).length > 0 ? fromVault : legacy;
+    const parsed = applySecrets(normalizeSettings(stripSecrets(migrated)), usableSecrets);
     if (!localStorage.getItem(PERF_V28_KEY)) {
       localStorage.setItem(PERF_V28_KEY, '1');
       if (parsed.glassRefraction) {
@@ -318,39 +331,42 @@ function loadSettings() {
 
 function saveSettings(state) {
   try {
+    // Key 与配置分域：配置落 localStorage，Key 走 secureKeyStore 加密落密文
+    persistSecrets(extractSecrets(state));
+    const sanitized = stripSecrets(state);
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(
         withSchemaVersion({
-        themeMode: state.themeMode,
-        glassRefraction: state.glassRefraction,
-        glassIntensity: state.glassIntensity,
-        motionFps: state.motionFps,
-        showFpsHud: Boolean(state.showFpsHud),
-        hapticsEnabled: state.hapticsEnabled !== false,
-        hapticsEngine: normalizeHapticEngine(state.hapticsEngine),
-        hapticsIntensity: clampHapticIntensity(state.hapticsIntensity),
-        hapticsNav: state.hapticsNav !== false,
-        hapticsSwipe: state.hapticsSwipe !== false,
-        hapticsActions: state.hapticsActions !== false,
-        privacyModeDefault: Boolean(state.privacyModeDefault),
-        danmakuEnabled: Boolean(state.danmakuEnabled),
-        danmakuDensity: VALID_DANMAKU_DENSITIES.has(state.danmakuDensity)
-          ? state.danmakuDensity
+        themeMode: sanitized.themeMode,
+        glassRefraction: sanitized.glassRefraction,
+        glassIntensity: sanitized.glassIntensity,
+        motionFps: sanitized.motionFps,
+        showFpsHud: Boolean(sanitized.showFpsHud),
+        hapticsEnabled: sanitized.hapticsEnabled !== false,
+        hapticsEngine: normalizeHapticEngine(sanitized.hapticsEngine),
+        hapticsIntensity: clampHapticIntensity(sanitized.hapticsIntensity),
+        hapticsNav: sanitized.hapticsNav !== false,
+        hapticsSwipe: sanitized.hapticsSwipe !== false,
+        hapticsActions: sanitized.hapticsActions !== false,
+        privacyModeDefault: Boolean(sanitized.privacyModeDefault),
+        danmakuEnabled: Boolean(sanitized.danmakuEnabled),
+        danmakuDensity: VALID_DANMAKU_DENSITIES.has(sanitized.danmakuDensity)
+          ? sanitized.danmakuDensity
           : 'balanced',
-        selectedIndexIds: state.selectedIndexIds,
-        providerId: state.providerId,
-        protocol: state.protocol,
-        apiKey: state.apiKey,
-        baseUrl: state.baseUrl,
-        model: state.model,
-        visionModel: state.visionModel,
-        providerConfigs: state.providerConfigs,
-        takeProfit: state.takeProfit,
-        stopLoss: state.stopLoss,
-        fundThresholds: state.fundThresholds || {},
-        reminderEnabled: state.reminderEnabled,
-        reminderTime: state.reminderTime,
+        selectedIndexIds: sanitized.selectedIndexIds,
+        providerId: sanitized.providerId,
+        protocol: sanitized.protocol,
+        apiKey: sanitized.apiKey,
+        baseUrl: sanitized.baseUrl,
+        model: sanitized.model,
+        visionModel: sanitized.visionModel,
+        providerConfigs: sanitized.providerConfigs,
+        takeProfit: sanitized.takeProfit,
+        stopLoss: sanitized.stopLoss,
+        fundThresholds: sanitized.fundThresholds || {},
+        reminderEnabled: sanitized.reminderEnabled,
+        reminderTime: sanitized.reminderTime,
         })
       )
     );
@@ -556,5 +572,63 @@ const useSettingsStore = create((set, get) => {
     },
   };
 });
+
+/**
+ * 把老版本遗留在配置里的明文 Key 搬进加密保管。
+ *
+ * 顺序是这件事的全部：**先确认密文写成功，再抹掉明文**。
+ * 反过来的话，一旦加密失败（隐私模式、存储配额、WebCrypto 不可用），用户的 Key 就永久没了。
+ *
+ * @returns {Promise<boolean>} 是否发生了迁移
+ */
+export async function migrateLegacySecrets() {
+  try {
+    const raw = loadWithMigration(STORAGE_KEY);
+    if (!raw) return false;
+    const legacy = extractSecrets(raw);
+    if (Object.keys(legacy).length === 0) return false;
+    // 保管里已经有 Key，说明迁移过或用户重填过，不再用旧明文覆盖
+    if (Object.keys(getKeyVault().peek()).length > 0) return false;
+
+    await persistSecrets(legacy);
+    // 复核：密文真的写进去了才允许抹掉明文
+    const persisted = await getKeyVault().load();
+    if (!persisted || Object.keys(persisted).length === 0) return false;
+
+    // 密文复核通过，才允许抹掉明文
+    const sanitized = withSchemaVersion(stripSecrets(raw));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+    useSettingsStore.setState((state) => {
+      const merged = applySecrets({ ...state }, persisted);
+      return { apiKey: merged.apiKey, providerConfigs: merged.providerConfigs };
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 密钥解密完成后回填到内存状态。
+ * 模块初始化时 secureKeyStore 还没 hydrate（那是异步的），所以 bootstrap 在 hydrate 之后调用本函数，
+ * 把 apiKey 与各厂商独立 Key 补进状态 —— 不触发落盘，避免把刚解密出来的明文再写回去。
+ */
+export function rehydrateSecrets() {
+  try {
+    const secrets = getKeyVault().peek();
+    const hasAny = Object.keys(secrets || {}).length > 0;
+    if (!hasAny) return false;
+    useSettingsStore.setState((state) => {
+      const merged = applySecrets(
+        { ...state, providerConfigs: state.providerConfigs },
+        secrets
+      );
+      return { apiKey: merged.apiKey, providerConfigs: merged.providerConfigs };
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export default useSettingsStore;
