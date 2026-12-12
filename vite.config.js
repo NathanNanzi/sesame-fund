@@ -2,8 +2,32 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+/**
+ * 首屏拆包策略（千万级用户里 60%+ 是千元安卓机 + 弱网）：
+ *  1. vendor 按库分离，让浏览器长缓存命中率最大化（升级业务代码不用重下 echarts/react）；
+ *  2. echarts 只在图表页用 → 单独 chunk，配合页面 lazy 后完全不进首屏；
+ *  3. 业务 chunk 因此可以做到很小，首屏只需 vendor-react + 入口。
+ */
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    // 首屏预算：单 chunk 超过 600KB 视为退化（CI 有体积不变量兜底）
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('echarts') || id.includes('zrender')) return 'vendor-echarts';
+          if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+          if (id.includes('motion') || id.includes('framer')) return 'vendor-motion';
+          if (id.includes('lucide-react')) return 'vendor-icons';
+          if (id.includes('sonner')) return 'vendor-sonner';
+          if (id.includes('glisse')) return 'vendor-glisse';
+          return 'vendor-misc';
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api/fundsuggest': {

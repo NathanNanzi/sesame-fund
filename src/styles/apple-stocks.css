@@ -12066,3 +12066,35 @@ html[data-platform="ios"] .app-main-stage[data-active-tab="advisor"] .progressiv
   font-size: 13px;
   color: var(--ink-tertiary);
 }
+
+/* ===== 首屏/切页骨架（lazy 页面 chunk 加载期间占位，避免白屏跳动） ===== */
+.app-lazy-skeleton {
+  min-height: 62vh;
+  margin: 12px 16px;
+  border-radius: 22px;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.04) 70%
+  );
+  background-size: 240% 100%;
+  animation: app-lazy-shimmer 1.15s ease-in-out infinite;
+}
+
+@keyframes app-lazy-shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
+
+/* 尊重系统「减弱动态效果」：不闪动，只留静态占位 */
+@media (prefers-reduced-motion: reduce) {
+  .app-lazy-skeleton {
+    animation: none;
+    background: rgba(255, 255, 255, 0.05);
+  }
+}

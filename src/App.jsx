@@ -6,7 +6,7 @@
  * - 设置 / 批量调仓使用 Glisse 原生阻尼弹性液态玻璃 Sheet
  */
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 import Header from './components/layout/Header';
@@ -14,18 +14,20 @@ import BottomNav from './components/layout/BottomNav';
 import ProgressiveBlur from './components/ui/ProgressiveBlur';
 import FpsHud from './components/ui/FpsHud';
 import PortfolioHomeView from './components/portfolio/PortfolioHomeView';
-import ProfitAnalysisPage from './components/portfolio/ProfitAnalysisPage';
-import WatchlistView from './components/watchlist/WatchlistView';
-import AdvisorView from './components/advisor/AdvisorView';
-import MarketView from './components/market/MarketView';
-import ProfitCalendarView from './components/calendar/ProfitCalendarView';
-import FundDetailPage from './components/detail/FundDetailPage';
-import IndexDetailPage from './components/market/IndexDetailPage';
-import SectorDetailPage from './components/market/SectorDetailPage';
-import ImportPositionModal from './components/portfolio/ImportPositionModal';
-import BatchTradeModal from './components/portfolio/BatchTradeModal';
-import HistoricalPnlModal from './components/portfolio/HistoricalPnlModal';
-import SettingsPage from './components/settings/SettingsPage';
+// 首屏只装载「持有」首页：其余 4 个 tab、全部子页面与弹窗按需加载（路由级 lazy）。
+// 千万级用户里大头是千元安卓机 + 弱网，首屏 JS 每少 100KB 都是真实体感收益。
+const ProfitAnalysisPage = lazy(() => import('./components/portfolio/ProfitAnalysisPage'));
+const WatchlistView = lazy(() => import('./components/watchlist/WatchlistView'));
+const AdvisorView = lazy(() => import('./components/advisor/AdvisorView'));
+const MarketView = lazy(() => import('./components/market/MarketView'));
+const ProfitCalendarView = lazy(() => import('./components/calendar/ProfitCalendarView'));
+const FundDetailPage = lazy(() => import('./components/detail/FundDetailPage'));
+const IndexDetailPage = lazy(() => import('./components/market/IndexDetailPage'));
+const SectorDetailPage = lazy(() => import('./components/market/SectorDetailPage'));
+const ImportPositionModal = lazy(() => import('./components/portfolio/ImportPositionModal'));
+const BatchTradeModal = lazy(() => import('./components/portfolio/BatchTradeModal'));
+const HistoricalPnlModal = lazy(() => import('./components/portfolio/HistoricalPnlModal'));
+const SettingsPage = lazy(() => import('./components/settings/SettingsPage'));
 import useFundStore from './store/useFundStore';
 import useTradeStore from './store/useTradeStore';
 import useAccountStore from './store/useAccountStore';
@@ -38,6 +40,7 @@ import useChatStore from './store/useChatStore';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { hapticSuccess, hapticSelection } from './utils/haptics';
+import { prefetchDeferredChunks } from './utils/prefetchTabs';
 import { fetchFundInfo } from './services/fundService';
 import { batchFetchFundBasic, fetchFundEstimation } from './services/fundProfileService';
 import { fetchAllMarketIndices, fetchSectorRankList } from './services/marketDataService';
@@ -489,6 +492,10 @@ export default function App() {
   );
 
   useEffect(() => initIosKeyboardOffset(), []);
+
+  // 首屏渲染完成后，浏览器空闲时低优先级预取其余 tab 与子页面：
+  // 首屏 JS 变小（更快），切 tab 时 chunk 已在缓存（零等待），两者同时成立。
+  useEffect(() => prefetchDeferredChunks({ includeSubpages: true }), []);
 
   // iOS 原生左侧边缘交互式跟手滑动返回（覆盖全部子页与模态返回栈，零影响 Android）
   useEffect(() => {
@@ -996,6 +1003,7 @@ export default function App() {
             }}
           >
             <div className="app-scroll-content">
+            <Suspense fallback={<div className="app-lazy-skeleton" aria-hidden="true" />}>
               <div className={`keepalive-pane ${activeTab === 'portfolio' ? 'is-active' : 'is-hidden'}`}>
                 <PortfolioHomeView
                   onSelectFund={handleSelectFund}
@@ -1053,6 +1061,7 @@ export default function App() {
                   />
                 </div>
               )}
+              </Suspense>
             </div>
           </main>
 
@@ -1061,6 +1070,7 @@ export default function App() {
         </div>
 
         {/* 共享元素原点无缝展开子页层（抖音微交互 #3） */}
+        <Suspense fallback={null}>
         <AnimatePresence>
           {detailIndex && (
             <motion.div
@@ -1187,6 +1197,8 @@ export default function App() {
           }
           onNotify={showToast}
         />
+
+        </Suspense>
 
         <FpsHud enabled={showFpsHud} />
       </div>
