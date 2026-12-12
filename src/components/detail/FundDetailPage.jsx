@@ -23,12 +23,13 @@ import { evaluateProactiveInsights } from '../../services/proactiveAgentEngine';
 import { fetchFundProfile, fetchFundEstimation } from '../../services/fundProfileService';
 import { fetchFundInfo } from '../../services/fundService';
 import { isValidLiveEstimation } from '../../utils/marketHours';
+import { t, useI18n } from '../../i18n';
 
 const SUB_TABS = [
-  { key: 'chart', label: '走势业绩' },
-  { key: 'holdings', label: '重仓穿透' },
-  { key: 'trade', label: '持仓与AI' },
-  { key: 'profile', label: '基金档案' },
+  { key: 'chart', labelKey: 'fd.tab.chart' },
+  { key: 'holdings', labelKey: 'fd.tab.holdings' },
+  { key: 'trade', labelKey: 'fd.tab.trade' },
+  { key: 'profile', labelKey: 'fd.tab.profile' },
 ];
 
 export default function FundDetailPage({
@@ -42,6 +43,8 @@ export default function FundDetailPage({
   onNotify,
   onLedgerChanged,
 }) {
+  // 订阅语言变化：切换语言时详情页文案即时刷新
+  useI18n();
   const { accounts, selectedAccountId } = useAccountStore();
   const funds = useFundStore((s) => s.funds);
   const estimations = useFundStore((s) => s.estimations);
@@ -155,10 +158,10 @@ export default function FundDetailPage({
   const handleToggleWatchlist = () => {
     if (isWatchlisted) {
       removeFund(fund.code);
-      onNotify?.(`已移出自选：${fund.name}`);
+      onNotify?.(t('fd.notify.unwatchlisted', { name: fund.name }));
     } else {
       addFund(fund);
-      onNotify?.(`已加自选：${fund.name}`);
+      onNotify?.(t('fd.notify.watchlisted', { name: fund.name }));
     }
   };
 
@@ -169,7 +172,7 @@ export default function FundDetailPage({
       {/* 顶部浮动液态玻璃返回栏 */}
       <div className="subpage-topbar-wrap">
         <GlassSurface pill lens={false} className="subpage-topbar-glass fund-detail-topbar-glass">
-          <button type="button" className="subpage-back-btn" onClick={onBack} aria-label="返回">
+          <button type="button" className="subpage-back-btn" onClick={onBack} {...{ 'aria-label': t('fd.back') }}>
             <ChevronLeft size={21} strokeWidth={2.2} />
           </button>
 
@@ -186,7 +189,7 @@ export default function FundDetailPage({
               type="button"
               className={`detail-star-btn ${isWatchlisted ? 'active' : ''}`}
               onClick={handleToggleWatchlist}
-              aria-label={isWatchlisted ? '移出自选' : '加入自选'}
+              {...{ 'aria-label': isWatchlisted ? t('fd.watchOff') : t('fd.watchOn') }}
             >
               <Star
                 size={16}
@@ -205,7 +208,7 @@ export default function FundDetailPage({
                 }
               }}
             >
-              {hasPosition ? '修改持仓' : '录持仓'}
+              {hasPosition ? t('fd.editPosition') : t('fd.addPosition')}
             </button>
           </div>
         </GlassSurface>
@@ -219,7 +222,7 @@ export default function FundDetailPage({
           <div className="valuation-split">
             <div className="valuation-col">
               <span className="valuation-label">
-                最新净值 {fund.navDate ? `(${fund.navDate.slice(5)})` : ''}
+                {t('fd.navLine', { date: fund.navDate ? `(${fund.navDate.slice(5)})` : '' })}
               </span>
               <div className="valuation-main-row num-tabular">
                 <span className={`valuation-num ${(fund.dailyChange || 0) >= 0 ? 'text-rise' : 'text-fall'}`}>
@@ -236,7 +239,7 @@ export default function FundDetailPage({
 
             <div className="valuation-col">
               <div className="valuation-label-row">
-                <span className="valuation-label">盘中重仓估算</span>
+                <span className="valuation-label">{t('fd.valuationLabel')}</span>
                 <button
                   type="button"
                   className="inline-refresh-link"
@@ -244,17 +247,17 @@ export default function FundDetailPage({
                   disabled={loadingEst}
                 >
                   <RefreshCw size={12} strokeWidth={2.2} className={loadingEst ? 'apple-spin' : ''} />
-                  <span>{loadingEst ? '计算中' : '刷新'}</span>
+                  <span>{loadingEst ? t('fd.calculating') : t('fd.refresh')}</span>
                 </button>
               </div>
 
               {estimation?.marketClosed ? (
                 <div className="valuation-main-row">
-                  <span className="est-tag tag-nav">休盘 · 展示最近官方净值</span>
+                  <span className="est-tag tag-nav">{t('fd.marketClosed')}</span>
                 </div>
               ) : estimation?.isOfficialUpdated ? (
                 <div className="valuation-main-row">
-                  <span className="est-tag tag-nav">今日官方净值已更新</span>
+                  <span className="est-tag tag-nav">{t('fd.navUpdated')}</span>
                 </div>
               ) : hasEst ? (
                 <div className="valuation-main-row num-tabular">
@@ -269,7 +272,7 @@ export default function FundDetailPage({
               ) : (
                 <div className="valuation-main-row">
                   <span className="valuation-empty-hint">
-                    {loadingEst ? '测算重仓股中...' : '暂无股票重仓'}
+                    {loadingEst ? t('fd.estimating') : t('fd.noEquity')}
                   </span>
                 </div>
               )}
@@ -279,15 +282,15 @@ export default function FundDetailPage({
           {hasPosition && (
             <div className="valuation-holding-strip num-tabular">
               <div className="holding-strip-cell">
-                <span className="strip-k">持仓市值</span>
+                <span className="strip-k">{t('fd.strip.value')}</span>
                 <span className="strip-v">¥{position.currentValue.toFixed(2)}</span>
               </div>
               <div className="holding-strip-cell">
-                <span className="strip-k">成本</span>
+                <span className="strip-k">{t('fd.strip.cost')}</span>
                 <span className="strip-v">{costPrice.toFixed(4)}</span>
               </div>
               <div className="holding-strip-cell align-right">
-                <span className="strip-k">持有收益</span>
+                <span className="strip-k">{t('fd.strip.pnl')}</span>
                 <span className={`strip-v ${position.holdingProfit >= 0 ? 'text-rise' : 'text-fall'}`}>
                   {position.holdingProfit >= 0 ? '+' : ''}¥{position.holdingProfit.toFixed(2)} (
                   {position.holdingProfitRate >= 0 ? '+' : ''}
@@ -315,11 +318,11 @@ export default function FundDetailPage({
               }}
               onSnooze={(key) => {
                 proactivePrefs.snoozeTrigger(key, 24);
-                onNotify?.('已收起 24 小时');
+                onNotify?.(t('fd.notify.snoozed'));
               }}
               onMuteCategory={(cat) => {
                 proactivePrefs.muteCategory(cat);
-                onNotify?.('已关闭此类主动提醒');
+                onNotify?.(t('fd.notify.muted'));
               }}
             />
           </div>
@@ -370,18 +373,18 @@ export default function FundDetailPage({
             <div className="holdings-panel-card">
               <div className="holding-toolbar">
                 <div>
-                  <h4 className="info-card-title">前十大重仓股透视</h4>
+                  <h4 className="info-card-title">{t('fd.holdings.title')}</h4>
                   <span className="holdings-meta-sub">
-                    {estimation?.quarterLabel || '最新季报'}{' '}
+                    {estimation?.quarterLabel || t('fd.holdings.latest')}{' '}
                     {estimation?.reportDate ? `(${estimation.reportDate})` : ''}
                     {estimation?.stockRatio !== null && estimation?.stockRatio !== undefined
-                      ? ` · 股票仓位 ${estimation.stockRatio.toFixed(1)}%`
+                      ? t('fd.holdings.stockRatio', { pct: estimation.stockRatio.toFixed(1) })
                       : ''}
                   </span>
                 </div>
                 {estimation?.top10Ratio > 0 && (
                   <span className="est-tag tag-est num-tabular">
-                    前十占比 {estimation.top10Ratio.toFixed(1)}%
+                    {t('fd.holdings.top10', { pct: estimation.top10Ratio.toFixed(1) })}
                   </span>
                 )}
               </div>
@@ -389,15 +392,15 @@ export default function FundDetailPage({
               {loadingEst && !estimation?.holdings?.length ? (
                 <div className="chart-loading" style={{ height: 120 }}>
                   <div className="loading-spinner" />
-                  <span>正在拉取重仓股实时行情...</span>
+                  <span>{t('fd.holdings.loading')}</span>
                 </div>
               ) : estimation?.holdings && estimation.holdings.length > 0 ? (
                 <>
                   <div className="holdings-table-head">
-                    <span>股票名称</span>
-                    <span className="align-right">占比</span>
-                    <span className="align-right">实时涨跌</span>
-                    <span className="align-right">净值贡献</span>
+                    <span>{t('fd.col.stock')}</span>
+                    <span className="align-right">{t('fd.col.weight')}</span>
+                    <span className="align-right">{t('fd.col.change')}</span>
+                    <span className="align-right">{t('fd.col.contribution')}</span>
                   </div>
                   <div className="holdings-table-list">
                     {estimation.holdings.map((h) => (
@@ -439,12 +442,12 @@ export default function FundDetailPage({
                     ))}
                   </div>
                   <p className="detail-footnote">
-                    盘中估值按最新季报前十大重仓股及股票仓位加权测算，调仓或债券收益无法实时体现，实际以晚间官方净值为准。
+                    {t('fd.holdings.disclaimer')}
                   </p>
                 </>
               ) : (
                 <div className="card-empty">
-                  该基金暂无股票重仓披露（常见于纯债基金、货币基金或新成立基金）
+                  {t('fd.holdings.empty')}
                 </div>
               )}
             </div>
@@ -484,9 +487,9 @@ export default function FundDetailPage({
             {/* 资产配置 */}
             <div className="holdings-panel-card">
               <div className="holding-toolbar">
-                <h4 className="info-card-title">资产配置结构</h4>
+                <h4 className="info-card-title">{t('fd.alloc.title')}</h4>
                 {profile?.assetAllocation?.date && (
-                  <span className="holdings-meta-sub num-tabular">截至 {profile.assetAllocation.date}</span>
+                  <span className="holdings-meta-sub num-tabular">{t('fd.alloc.asOf', { date: profile.assetAllocation.date })}</span>
                 )}
               </div>
               {profile?.assetAllocation ? (
@@ -514,26 +517,26 @@ export default function FundDetailPage({
                   <div className="alloc-legend-row num-tabular">
                     <span className="alloc-legend-item">
                       <span className="legend-dot seg-stock" />
-                      股票 {profile.assetAllocation.stock.toFixed(2)}%
+                      {t('fd.alloc.stock', { pct: profile.assetAllocation.stock.toFixed(2) })}
                     </span>
                     <span className="alloc-legend-item">
                       <span className="legend-dot seg-bond" />
-                      债券 {profile.assetAllocation.bond.toFixed(2)}%
+                      {t('fd.alloc.bond', { pct: profile.assetAllocation.bond.toFixed(2) })}
                     </span>
                     <span className="alloc-legend-item">
                       <span className="legend-dot seg-cash" />
-                      现金 {profile.assetAllocation.cash.toFixed(2)}%
+                      {t('fd.alloc.cash', { pct: profile.assetAllocation.cash.toFixed(2) })}
                     </span>
                   </div>
                 </>
               ) : (
-                <div className="card-empty">暂无资产配置数据</div>
+                <div className="card-empty">{t('fd.alloc.empty')}</div>
               )}
             </div>
 
             {/* 基金经理 */}
             <div className="holdings-panel-card">
-              <h4 className="info-card-title">现任基金经理</h4>
+              <h4 className="info-card-title">{t('fd.manager.title')}</h4>
               {profile?.managers && profile.managers.length > 0 ? (
                 <div className="managers-list">
                   {profile.managers.map((m) => (
@@ -544,17 +547,17 @@ export default function FundDetailPage({
                           <div className="manager-name-row">
                             <span className="manager-name">{m.name}</span>
                             {m.star > 0 && (
-                              <span className="manager-stars" aria-label={`${m.star}星`}>
+                              <span className="manager-stars" {...{ 'aria-label': t('fd.manager.starsAria', { count: m.star }) }}>
                                 {'★'.repeat(Math.min(5, m.star))}
                               </span>
                             )}
                           </div>
                           <span className="holdings-meta-sub num-tabular">
-                            从业 {m.workTime || '--'} · 在管 {m.fundSize || '--'}
+                            {t('fd.manager.tenure', { since: m.workTime || '--', size: m.fundSize || '--' })}
                           </span>
                         </div>
                         {m.powerAvg && (
-                          <div className="manager-score-pill num-tabular">综合 {m.powerAvg}</div>
+                          <div className="manager-score-pill num-tabular">{t('fd.manager.score', { score: m.powerAvg })}</div>
                         )}
                       </div>
 
@@ -578,46 +581,46 @@ export default function FundDetailPage({
                   ))}
                 </div>
               ) : (
-                <div className="card-empty">暂无基金经理信息</div>
+                <div className="card-empty">{t('fd.manager.empty')}</div>
               )}
             </div>
 
             {/* 规模变化与费率 */}
             <div className="holdings-panel-card">
-              <h4 className="info-card-title">基金规模与交易费率</h4>
+              <h4 className="info-card-title">{t('fd.fee.title')}</h4>
               <div className="profile-kv-list">
                 <div className="profile-kv-row">
-                  <span className="info-label">申购费率（优惠后）</span>
+                  <span className="info-label">{t('fd.fee.subRate')}</span>
                   <span className="info-value num-tabular">
                     {profile?.rate ? `${profile.rate}%` : '--'}
-                    {profile?.sourceRate ? `（原 ${profile.sourceRate}%）` : ''}
+                    {profile?.sourceRate ? t('fd.fee.origRate', { rate: profile.sourceRate }) : ''}
                   </span>
                 </div>
                 <div className="profile-kv-row">
-                  <span className="info-label">起购金额</span>
+                  <span className="info-label">{t('fd.fee.minAmount')}</span>
                   <span className="info-value num-tabular">
                     {profile?.minPurchase ? `¥${profile.minPurchase}` : '--'}
                   </span>
                 </div>
                 <div className="profile-kv-row">
-                  <span className="info-label">基金管理人</span>
+                  <span className="info-label">{t('fd.fee.company')}</span>
                   <span className="info-value">{fund.company || '--'}</span>
                 </div>
               </div>
 
               {profile?.scaleHistory && profile.scaleHistory.length > 0 && (
                 <div className="scale-list">
-                  <div className="scale-list-heading">历史规模变动</div>
+                  <div className="scale-list-heading">{t('fd.scale.history')}</div>
                   {profile.scaleHistory.slice(-4).reverse().map((s) => (
                     <div key={s.date} className="scale-row num-tabular">
                       <span className="scale-date">{s.date}</span>
-                      <span className="scale-amount">{s.scale.toFixed(2)} 亿</span>
+                      <span className="scale-amount">{t('fd.scale.amount', { value: s.scale.toFixed(2) })}</span>
                       <span
                         className={`scale-mom ${
                           s.mom.startsWith('-') ? 'text-fall' : 'text-rise'
                         }`}
                       >
-                        环比 {s.mom || '--'}
+                        {t('fd.scale.mom', { value: s.mom || '--' })}
                       </span>
                     </div>
                   ))}

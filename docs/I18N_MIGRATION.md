@@ -184,6 +184,8 @@ locale.zh-CN                  语言名
 | `src/components/settings/AccountsSettingsPanel.jsx` | 账户管理面板 |
 | `src/components/settings/SesameSettingsPanel.jsx` | 芝麻人设与主动交互面板 |
 | `src/components/settings/HapticsSettingsPanel.jsx` | 触感反馈与震动面板 |
+| `src/components/calendar/ProfitCalendarView.jsx` | 收益日历（日/月/年三维、KPI、图表 tooltip） |
+| `src/components/detail/FundDetailPage.jsx` | 基金详情（四个分栏、重仓穿透、资产配置、经理、费率） |
 
 > **设置域（`src/components/settings/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -194,13 +196,24 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `calendar/ProfitCalendarView.jsx`(58)、`detail/FundDetailPage.jsx`(54)、`market/SectorDetailPage.jsx`(40)、`market/IndexDetailPage.jsx`(38)、`strategy/StrategyPanel.jsx`(37)
+2. `market/SectorDetailPage.jsx`(40)、`market/IndexDetailPage.jsx`(38)、`strategy/StrategyPanel.jsx`(37)、`watchlist/WatchlistView.jsx`(32)、`chart/FundChart.jsx`(31)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
 ---
 
-## 六、加一门新语言
+## 六、语言包按需加载
+
+中文词典静态内联（默认语言，覆盖绝大多数用户），其他语言走动态 `import`：
+
+```js
+const DICTS = { 'zh-CN': zhCN };
+const LAZY_DICTS = { 'en-US': () => import('./messages/en-US.js').then((m) => m.default) };
+```
+
+`main.jsx` 在首帧前 `await ensureLocaleLoaded()`，之后 `t()` 仍是同步调用。加第三门语言 = 加一条 lazy import，**首屏 JS 不会随语言数量线性增长**（这条由 `i18n 不变量 9` 锁死）。
+
+## 七、加一门新语言
 
 1. 复制 `src/i18n/messages/en-US.js` 为 `src/i18n/messages/<locale>.js` 并翻译；
 2. 在 `src/i18n/index.js` 的 `SUPPORTED_LOCALES` 与 `DICTS` 里各加一条；
