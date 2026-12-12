@@ -168,11 +168,14 @@ locale.zh-CN                  语言名
 | `src/components/portfolio/AccountManageSheet.jsx` | 账户管理（新增、改名、换色、删除、实盘/模拟标注） |
 | `src/components/portfolio/BatchTradeModal.jsx` | 批量加减仓 / 截图识单同步 |
 | `src/components/portfolio/ModifyPositionModal.jsx` | 持仓校准（金额/份额双模式、加仓/减仓/定投/转换） |
+| `src/components/portfolio/ImportPositionModal.jsx` | 持仓导入（快捷录入 / 截图识别 / 反算预览 / 批量确认） |
+
+> **持仓域（`src/components/portfolio/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/components/portfolio/ImportPositionModal.jsx`（约 71 处，持仓导入，最后一个）
+2. 已无持仓域待迁移文件 —— 下一个建议从 `src/components/advisor/*`（芝麻对话域，体量最大）开始
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 

@@ -11,6 +11,7 @@ import useTradeStore from '../../store/useTradeStore';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
 import { recognizePortfolioImage, isLLMConfigured } from '../../services/aiService';
 import { prepareOcrImageTiles } from '../../utils/ocrImageTiles';
+import { t, useI18n } from '../../i18n';
 
 function getPreviousWeekdayStr() {
   const d = new Date();
@@ -34,6 +35,8 @@ export default function ImportPositionModal({
   onImported,
   onNotify,
 }) {
+  // 订阅语言变化：切换语言时本弹窗文案即时刷新
+  useI18n();
   const { accounts, selectedAccountId } = useAccountStore();
   const funds = useFundStore((s) => s.funds);
   const ensureFund = useFundStore((s) => s.ensureFund);
@@ -123,7 +126,7 @@ export default function ImportPositionModal({
       }
       const invested = currAmt - profit;
       if (invested <= 0) {
-        return { error: '持有收益不能大于或等于当前持有金额' };
+        return { error: t('imp.profitTooHigh') };
       }
       const shares = parseFloat((currAmt / nav).toFixed(4));
       const costPrice = parseFloat((invested / shares).toFixed(4));
@@ -159,11 +162,11 @@ export default function ImportPositionModal({
 
   const handleSaveManual = async () => {
     if (!selectedFund) {
-      setManualError('请先选择一只基金');
+      setManualError(t('imp.pickFund'));
       return;
     }
     if (!preview || preview.error) {
-      setManualError(preview?.error || '请输入有效的持有数值');
+      setManualError(preview?.error || t('imp.invalidHolding'));
       return;
     }
 
@@ -186,12 +189,12 @@ export default function ImportPositionModal({
         syncDate,
         replaceExisting,
       });
-      const msg = `已保存 ${latest.name} 持仓`;
+      const msg = t('imp.saved', { name: latest.name });
       if (onImported) onImported(msg);
       else onNotify?.(msg);
       onClose?.();
     } catch (err) {
-      setManualError(`保存失败: ${err.message}`);
+      setManualError(t('imp.saveFailed', { message: err.message }));
     }
     setSavingManual(false);
   };
@@ -212,7 +215,7 @@ export default function ImportPositionModal({
       if (tiles.length > 1) {
         setOcrStatus({
           ok: true,
-          text: `检测到长截屏，已自动切分为 ${tiles.length} 段高清切片并并行识图中...`,
+          text: t('imp.ocr.sliced', { count: tiles.length }),
         });
       }
 
@@ -271,10 +274,10 @@ export default function ImportPositionModal({
       setOcrRows(matchedRows);
       setOcrStatus({
         ok: true,
-        text: `${res.message}，请核对后点击导入`,
+        text: t('imp.ocr.confirmHint', { message: res.message }),
       });
     } catch (err) {
-      setOcrStatus({ ok: false, text: `处理图片失败: ${err.message}` });
+      setOcrStatus({ ok: false, text: t('imp.ocr.imageFailed', { message: err.message }) });
     }
     setRecognizing(false);
   };
@@ -282,7 +285,7 @@ export default function ImportPositionModal({
   const handleConfirmOcrImport = async () => {
     const selectedRows = ocrRows.filter((r) => r.checked && /^\d{6}$/.test(String(r.code || '').trim()));
     if (selectedRows.length === 0) {
-      setOcrStatus({ ok: false, text: '请至少勾选 1 只 6 位代码有效的基金' });
+      setOcrStatus({ ok: false, text: t('imp.ocr.pickAtLeastOne') });
       return;
     }
 
@@ -314,8 +317,8 @@ export default function ImportPositionModal({
         if (Number(row.nav) > 0) {
           info = {
             code,
-            name: row.name || `基金(${code})`,
-            type: '未知',
+            name: row.name || t('imp.fundFallback', { code }),
+            type: t('imp.unknown'),
             company: '',
             nav: Number(row.nav),
             gsz: Number(row.nav),
@@ -352,24 +355,31 @@ export default function ImportPositionModal({
     if (importedCount > 0) {
       const skipNote =
         missingNavCodes.length > 0
-          ? `（另有 ${missingNavCodes.length} 只暂未拉到净值：${missingNavCodes.slice(0, 3).join('、')}）`
+          ? t('imp.ocr.skippedNote', {
+            count: missingNavCodes.length,
+            list: missingNavCodes.slice(0, 3).join(', '),
+          })
           : '';
-      const msg = `成功导入 ${importedCount} 只持仓基金${skipNote}`;
+      const msg = t('imp.ocr.imported', { count: importedCount, note: skipNote });
       if (onImported) onImported(msg);
       else onNotify?.(msg);
       onClose?.();
     } else if (missingNavCodes.length > 0) {
       setOcrStatus({
         ok: false,
-        text: `未获取到基金最新净值（${missingNavCodes.slice(0, 3).join('、')}${missingNavCodes.length > 3 ? ' 等' : ''}），请检查网络后重试`,
+        text: t('imp.ocr.noNav', {
+          list: `${missingNavCodes.slice(0, 3).join(', ')}${
+            missingNavCodes.length > 3 ? t('imp.ocr.andMore') : ''
+          }`,
+        }),
       });
     } else if (invalidAmtCodes.length > 0) {
       setOcrStatus({
         ok: false,
-        text: '持有金额须大于 0 且投入本金须大于 0，请核对金额与收益',
+        text: t('imp.ocr.badAmount'),
       });
     } else {
-      setOcrStatus({ ok: false, text: '导入失败，请核对基金代码与持有金额是否正确' });
+      setOcrStatus({ ok: false, text: t('imp.ocr.importFailed') });
     }
   };
 
@@ -395,25 +405,25 @@ export default function ImportPositionModal({
       onOpenChange={(next) => {
         if (!next) onClose?.();
       }}
-      title="快捷录持仓"
+      {...{ title: t('imp.quickTitle') }}
       closeButton
       snapPoints={[0.92]}
       fadeFromIndex={0}
       className="yangji-glisse-sheet"
     >
       <div className="glisse-sheet-inner" data-glisse-refraction="off" data-lg-no-drag="">
-        <p className="sheet-subtitle-note">同步支付宝 / 天天基金现有持仓</p>
+        <p className="sheet-subtitle-note">{t('imp.subtitle')}</p>
 
         <div className="apple-sheet-segment-wrap">
           <SegmentedControl
-            aria-label="录入方式切换"
+            {...{ 'aria-label': t('imp.modeAria') }}
             size="sm"
             fullWidth
             value={activeTab}
             onChange={setActiveTab}
             options={[
-              { value: 'manual', label: '快捷输入' },
-              { value: 'ocr', label: '截图 AI 识图' },
+              { value: 'manual', label: t('imp.mode.quick') },
+              { value: 'ocr', label: t('imp.mode.ocr') },
             ]}
           />
         </div>
@@ -422,7 +432,7 @@ export default function ImportPositionModal({
           {/* 公共归属账户与同步日期 */}
           <div className="import-common-row">
             <div className="settings-group">
-              <label className="trade-label">所属账户</label>
+              <label className="trade-label">{t('imp.account')}</label>
               <select
                 className="settings-input"
                 value={accountId}
@@ -436,7 +446,7 @@ export default function ImportPositionModal({
               </select>
             </div>
             <div className="settings-group">
-              <label className="trade-label">持仓基准日</label>
+              <label className="trade-label">{t('imp.syncDate')}</label>
               <input
                 type="date"
                 className="settings-input"
@@ -450,12 +460,12 @@ export default function ImportPositionModal({
             <div className="settings-section" style={{ marginTop: 12 }}>
               {/* 搜索选择基金 */}
               <div className="settings-group">
-                <label className="trade-label">选择基金</label>
+                <label className="trade-label">{t('imp.pickFundLabel')}</label>
                 <div className="search-input-wrapper">
                   <input
                     type="text"
                     className="search-input"
-                    placeholder="搜索代码或名称（如 000001 / 白酒）"
+                    {...{ placeholder: t('imp.searchPlaceholder') }}
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSearchFund()}
@@ -466,7 +476,7 @@ export default function ImportPositionModal({
                     onClick={handleSearchFund}
                     disabled={searching}
                   >
-                    {searching ? '...' : '搜索'}
+                    {searching ? '...' : t('imp.search')}
                   </button>
                 </div>
 
@@ -482,7 +492,7 @@ export default function ImportPositionModal({
                           <span className="result-name">{item.name}</span>
                           <span className="result-code">{item.code}</span>
                         </div>
-                        <span className="result-add-btn">选择</span>
+                        <span className="result-add-btn">{t('imp.select')}</span>
                       </div>
                     ))}
                   </div>
@@ -506,10 +516,10 @@ export default function ImportPositionModal({
                 {selectedFund && (
                   <div className="selected-fund-banner">
                     <span>
-                      已选：<strong>{selectedFund.name}</strong> ({selectedFund.code})
+                      {t('imp.selected', { name: selectedFund.name, code: selectedFund.code })}
                     </span>
                     <span className="text-accent">
-                      最新净值 {(selectedFund.nav || 0).toFixed(4)}
+                      {t('imp.latestNav', { nav: (selectedFund.nav || 0).toFixed(4) })}
                     </span>
                   </div>
                 )}
@@ -522,36 +532,36 @@ export default function ImportPositionModal({
                   className={`settings-preset-btn ${inputMode === 'amountProfit' ? 'active' : ''}`}
                   onClick={() => setInputMode('amountProfit')}
                 >
-                  金额 + 收益（推荐）
+                  {t('imp.mode.amount')}
                 </button>
                 <button
                   type="button"
                   className={`settings-preset-btn ${inputMode === 'sharesCost' ? 'active' : ''}`}
                   onClick={() => setInputMode('sharesCost')}
                 >
-                  份额 + 成本价
+                  {t('imp.mode.shares')}
                 </button>
               </div>
 
               {inputMode === 'amountProfit' ? (
                 <div className="settings-thresholds-row">
                   <div className="settings-group">
-                    <label className="trade-label">当前持有金额（元）</label>
+                    <label className="trade-label">{t('imp.field.amount')}</label>
                     <input
                       type="number"
                       className="settings-input"
-                      placeholder="如 10000"
+                      {...{ placeholder: t('imp.placeholder.amount') }}
                       value={holdingAmount}
                       onChange={(e) => setHoldingAmount(e.target.value)}
                       step="0.01"
                     />
                   </div>
                   <div className="settings-group">
-                    <label className="trade-label">持有收益（亏填负数）</label>
+                    <label className="trade-label">{t('imp.field.profit')}</label>
                     <input
                       type="number"
                       className="settings-input"
-                      placeholder="如 500 或 -320"
+                      {...{ placeholder: t('imp.placeholder.profit') }}
                       value={holdingProfit}
                       onChange={(e) => setHoldingProfit(e.target.value)}
                       step="0.01"
@@ -561,22 +571,22 @@ export default function ImportPositionModal({
               ) : (
                 <div className="settings-thresholds-row">
                   <div className="settings-group">
-                    <label className="trade-label">持有份额（份）</label>
+                    <label className="trade-label">{t('imp.field.shares')}</label>
                     <input
                       type="number"
                       className="settings-input"
-                      placeholder="如 5000"
+                      {...{ placeholder: t('imp.placeholder.shares') }}
                       value={sharesInput}
                       onChange={(e) => setSharesInput(e.target.value)}
                       step="0.01"
                     />
                   </div>
                   <div className="settings-group">
-                    <label className="trade-label">持仓成本价</label>
+                    <label className="trade-label">{t('imp.field.cost')}</label>
                     <input
                       type="number"
                       className="settings-input"
-                      placeholder="如 1.2540"
+                      {...{ placeholder: t('imp.placeholder.cost') }}
                       value={costPriceInput}
                       onChange={(e) => setCostPriceInput(e.target.value)}
                       step="0.0001"
@@ -588,19 +598,19 @@ export default function ImportPositionModal({
               {preview && !preview.error && (
                 <div className="trade-preview">
                   <div className="preview-row">
-                    <span className="preview-label">反算持有份额</span>
-                    <span className="preview-value">{preview.shares.toFixed(2)} 份</span>
+                    <span className="preview-label">{t('imp.calc.shares')}</span>
+                    <span className="preview-value">{t('tx.shares', { shares: preview.shares.toFixed(2) })}</span>
                   </div>
                   <div className="preview-row">
-                    <span className="preview-label">反算持仓成本</span>
+                    <span className="preview-label">{t('imp.calc.cost')}</span>
                     <span className="preview-value">¥{preview.costPrice.toFixed(4)}</span>
                   </div>
                   <div className="preview-row">
-                    <span className="preview-label">投入本金</span>
+                    <span className="preview-label">{t('imp.calc.principal')}</span>
                     <span className="preview-value">¥{preview.invested.toFixed(2)}</span>
                   </div>
                   <div className="preview-row preview-row-highlight">
-                    <span className="preview-label">收益率</span>
+                    <span className="preview-label">{t('imp.calc.rate')}</span>
                     <span className={`preview-value ${preview.profitRate >= 0 ? 'text-rise' : 'text-fall'}`}>
                       {preview.profitRate >= 0 ? '+' : ''}
                       {preview.profitRate.toFixed(2)}%
@@ -615,7 +625,7 @@ export default function ImportPositionModal({
                   checked={replaceExisting}
                   onChange={(e) => setReplaceExisting(e.target.checked)}
                 />
-                <span>覆盖该基金在当前账户的已有持仓记录</span>
+                <span>{t('imp.replaceExisting')}</span>
               </label>
 
               {manualError && <div className="settings-status status-err">{manualError}</div>}
@@ -627,14 +637,14 @@ export default function ImportPositionModal({
                 onClick={handleSaveManual}
                 disabled={savingManual}
               >
-                {savingManual ? '保存中...' : '保存持仓'}
+                {savingManual ? t('imp.saving') : t('imp.save')}
               </button>
             </div>
           ) : (
             <div className="settings-section" style={{ marginTop: 12 }}>
               {!llmReady && (
                 <div className="settings-status status-err">
-                  尚未配置支持视觉识图的 AI 接口 Key。
+                  {t('imp.noVisionKey')}
                   <button
                     type="button"
                     className="ocr-go-settings-link"
@@ -643,7 +653,7 @@ export default function ImportPositionModal({
                       onOpenSettings?.();
                     }}
                   >
-                    去设置配置 →
+                    {t('imp.goSettings')}
                   </button>
                 </div>
               )}
@@ -666,31 +676,33 @@ export default function ImportPositionModal({
                       onClick={() => fileInputRef.current?.click()}
                       disabled={recognizing}
                     >
-                      {recognizing ? 'AI 识图匹配中...' : '选择持仓截图（支付宝/天天基金）'}
+                      {recognizing ? t('imp.ocr.recognizing') : t('imp.ocr.pickImage')}
                     </button>
                     <p className="trade-tip" style={{ marginTop: 8 }}>
-                      支持单屏短图与超长滚动截屏（自动重叠高清切片）；使用 DeepSeek 时若对话模型为 deepseek-v4-pro，系统会自动调用同账号下的视觉模型 deepseek-flash 识图。
+                      {t('imp.ocr.supportNoteFull')}
                     </p>
                   </div>
 
                   {previewImg && (
                     <div className="ocr-preview-thumb-wrap">
-                      <img src={previewImg} alt="持仓截图预览" className="ocr-preview-thumb" />
+                      <img src={previewImg} {...{ alt: t('imp.ocr.preview') }} className="ocr-preview-thumb" />
                     </div>
                   )}
                 </>
               ) : (
                 <div className="ocr-compact-bar">
                   {previewImg && (
-                    <img src={previewImg} alt="持仓截图缩略图" className="ocr-compact-thumb" />
+                    <img src={previewImg} {...{ alt: t('imp.ocr.thumb') }} className="ocr-compact-thumb" />
                   )}
                   <div className="ocr-compact-meta">
                     <span className="ocr-compact-title">
-                      已识别 {ocrRows.length} 只 · 已选{' '}
-                      {ocrRows.filter((r) => r.checked && r.code.length === 6).length} 只
+                      {t('imp.ocr.pickedCount', {
+                        total: ocrRows.length,
+                        picked: ocrRows.filter((r) => r.checked && r.code.length === 6).length,
+                      })}
                     </span>
                     <span className="ocr-compact-sub">
-                      可上下滑动逐条核对金额，或直接点击下方按钮导入
+                      {t('imp.ocr.reviewHint')}
                     </span>
                   </div>
                   <button
@@ -699,7 +711,7 @@ export default function ImportPositionModal({
                     onClick={() => fileInputRef.current?.click()}
                     disabled={recognizing}
                   >
-                    重选截图
+                    {t('imp.ocr.reselect')}
                   </button>
                 </div>
               )}
@@ -719,10 +731,10 @@ export default function ImportPositionModal({
                   disabled={importingOcr}
                 >
                   {importingOcr
-                    ? '导入中...'
-                    : `确认一键导入选中持仓（${
-                        ocrRows.filter((r) => r.checked && r.code.length === 6).length
-                      } 只）`}
+                    ? t('imp.ocr.importing')
+                    : t('imp.ocr.confirmImport', {
+                        count: ocrRows.filter((r) => r.checked && r.code.length === 6).length,
+                      })}
                 </button>
               )}
 
@@ -745,16 +757,16 @@ export default function ImportPositionModal({
                           <span className="ocr-row-title">{row.name}</span>
                         </label>
                         <span className="ocr-nav-hint">
-                          {row.nav > 0 ? `净值 ${row.nav.toFixed(4)}` : '未匹配净值'}
+                          {row.nav > 0 ? `t('imp.navValue', { nav: row.nav.toFixed(4) })` : t('imp.navMissing')}
                         </span>
                       </div>
                       <div className="ocr-row-inputs">
                         <div className="ocr-field-cell">
-                          <span className="ocr-field-label">基金代码</span>
+                          <span className="ocr-field-label">{t('imp.field.code')}</span>
                           <input
                             type="text"
                             className="settings-input num-tabular"
-                            placeholder="6位代码"
+                            {...{ placeholder: t('imp.field.codePlaceholder') }}
                             value={row.code}
                             onChange={(e) => {
                               const code = e.target.value;
@@ -766,11 +778,11 @@ export default function ImportPositionModal({
                           />
                         </div>
                         <div className="ocr-field-cell">
-                          <span className="ocr-field-label">持有金额</span>
+                          <span className="ocr-field-label">{t('imp.field.ocrAmount')}</span>
                           <input
                             type="number"
                             className="settings-input num-tabular"
-                            placeholder="持有金额"
+                            {...{ placeholder: t('imp.field.ocrAmount') }}
                             value={row.amount}
                             onChange={(e) => {
                               const amount = e.target.value;
@@ -781,11 +793,11 @@ export default function ImportPositionModal({
                           />
                         </div>
                         <div className="ocr-field-cell">
-                          <span className="ocr-field-label">持有收益</span>
+                          <span className="ocr-field-label">{t('imp.field.ocrProfit')}</span>
                           <input
                             type="number"
                             className="settings-input num-tabular"
-                            placeholder="持有收益"
+                            {...{ placeholder: t('imp.field.ocrProfit') }}
                             value={row.profit}
                             onChange={(e) => {
                               const profit = e.target.value;
@@ -806,7 +818,7 @@ export default function ImportPositionModal({
                     onClick={handleConfirmOcrImport}
                     disabled={importingOcr}
                   >
-                    {importingOcr ? '导入中...' : '确认一键导入选中持仓'}
+                    {importingOcr ? t('imp.ocr.importing') : t('imp.ocr.confirmImportShort')}
                   </button>
                 </div>
               )}
