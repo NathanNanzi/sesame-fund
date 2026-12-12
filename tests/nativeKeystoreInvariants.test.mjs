@@ -219,3 +219,45 @@ test('硬件不变量 9：明文包装密钥不得写进 localStorage（只允�
     '不得把密钥字节直接写进 localStorage'
   );
 });
+
+test('硬件不变量 10：iOS 侧必须用 Keychain + Secure Enclave，且不允许 iCloud 同步', () => {
+  const swift = fs.readFileSync(
+    path.join(ROOT, 'ios/App/App/SesameKeystorePlugin.swift'),
+    'utf8'
+  );
+  assert.match(swift, /jsName\s*=\s*"SesameKeystore"/, 'jsName 必须与 Android 及 JS 侧一致');
+  assert.match(swift, /kSecAttrTokenIDSecureEnclave/, '必须优先申请 Secure Enclave');
+  assert.match(
+    swift,
+    /kSecAttrAccessibleWhenUnlockedThisDeviceOnly/,
+    '必须用 ThisDeviceOnly，绝不随 iCloud Keychain 同步'
+  );
+  assert.ok(
+    !/kSecAttrAccessibleWhenUnlocked\b(?!ThisDeviceOnly)/.test(swift),
+    '不得使用可同步的 kSecAttrAccessibleWhenUnlocked'
+  );
+  assert.match(
+    swift,
+    /eciesEncryptionCofactorVariableIVX963SHA256AESGCM/,
+    '必须用 ECIES + AES-GCM，每次加密由系统生成新 IV'
+  );
+  // 只在「去掉注释后的代码」里检查，避免自己的说明文字把检查绊倒
+  const swiftCode = swift
+    .replace(/\/\*[\s\S]*?\*\//g, '')   // 去掉块注释
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('//'))
+    .join('\n');
+  assert.ok(
+    !/biometryCurrentSet|biometryAny|userPresence/.test(swiftCode),
+    '不得做生物识别门控，否则后台任务读 Key 会弹 Face ID'
+  );
+  for (const method of ['encrypt', 'decrypt', 'status', 'reset']) {
+    assert.match(swift, new RegExp(`@objc func ${method}\\(`), `必须实现 ${method}`);
+  }
+});
+
+test('硬件不变量 11：iOS 插件必须被加进 Xcode 工程的编译目标', () => {
+  const pbx = fs.readFileSync(path.join(ROOT, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
+  assert.match(pbx, /SesameKeystorePlugin\.swift in Sources/, '必须加入 PBXSourcesBuildPhase');
+  assert.match(pbx, /path = SesameKeystorePlugin\.swift/, '必须有文件引用');
+});

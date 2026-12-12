@@ -116,13 +116,15 @@ VITE_DEEPSEEK_MODEL=deepseek-chat
 | :--- | :--- | :--- |
 | 业务配置 | 不含任何 Key | `localStorage` |
 | API Key 密文 | AES-GCM 256，每次随机 IV | `localStorage`（另一个 key） |
-| 包装密钥 | 256bit 随机 | **Android：由 Android Keystore 硬件加密后存放（StrongBox 优先，回退 TEE）**；Web / iOS：`IndexedDB` |
+| 包装密钥 | 256bit 随机 | **Android：Android Keystore（StrongBox 优先，回退 TEE）**；**iOS：Keychain + Secure Enclave（`ThisDeviceOnly`，不随 iCloud 同步）**；Web：`IndexedDB` |
 
 **防住**：localStorage 导出、备份还原、DevTools 一眼看明文、拷走 IndexedDB 文件后直接读取、adb backup。
 
 **防不住**：应用进程被注入、设备解锁状态下的内存抓取。真正的完全隔离需要用户口令 + 硬件密钥派生，本项目没有做。
 
-iOS 侧目前只做到 Web 层（IndexedDB）。接 Keychain 是下一步，README 不假装它已经做了。
+两端都不做生物识别门控——否则后台保活、定时巡检读 Key 时会弹指纹 / Face ID，直接破坏自动化。
+
+**Web 端只到 `IndexedDB`**（浏览器没有硬件密钥容器）。这适用于纯网页使用场景，桌面浏览器上请自行评估。
 
 </details>
 
