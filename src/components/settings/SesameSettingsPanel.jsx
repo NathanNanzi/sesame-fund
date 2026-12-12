@@ -19,8 +19,11 @@ import { isIosNative } from '../../utils/mobileInit';
 import { hapticLight, hapticSelection, hapticSuccess } from '../../utils/haptics';
 import MemoryManagerPanel from '../advisor/MemoryManagerPanel';
 import ProactiveFrequencyControl from '../advisor/ProactiveFrequencyControl';
+import { t, useI18n } from '../../i18n';
 
 export default function SesameSettingsPanel({ onNotify }) {
+  // 订阅语言变化：切换语言时本面板文案即时刷新
+  useI18n();
   const proactive = useProactiveStore();
   const memories = useSesameStore((s) => s.memories);
   const shortcuts = useSesameStore((s) => s.shortcuts);
@@ -36,8 +39,8 @@ export default function SesameSettingsPanel({ onNotify }) {
       {/* 1. 芝麻人设 */}
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">芝麻说话风格 / 人设</span>
-          <span className="settings-card-meta">可随时切换</span>
+          <span className="settings-card-title">{t('ss.personaTitle')}</span>
+          <span className="settings-card-meta">{t('ss.personaMeta')}</span>
         </div>
 
         <div className="settings-persona-grid">
@@ -51,7 +54,7 @@ export default function SesameSettingsPanel({ onNotify }) {
                 onClick={() => {
                   hapticSelection();
                   proactive.setPersonaId(p.id);
-                  onNotify?.(`芝麻已切换为「${p.name}」人设`);
+                  onNotify?.(t('ss.personaSwitched', { name: p.name }));
                 }}
               >
                 <strong>{p.name}</strong>
@@ -65,21 +68,21 @@ export default function SesameSettingsPanel({ onNotify }) {
       {/* 2. 主动交互、一手情报与流体云 */}
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">主动交互、看盘与一手情报</span>
+          <span className="settings-card-title">{t('ss.proactiveTitle')}</span>
           <span className="settings-card-meta num-tabular">
-            {limit === 0 ? '静默' : `上限 ${limit} 条/天`}
+            {limit === 0 ? t('pf.silent') : t('ss.limitChip', { count: limit })}
           </span>
         </div>
 
         <div className="settings-toggle-row">
           <div style={{ flex: 1 }}>
-            <div className="trade-label">启用主动芝麻情境建议卡</div>
+            <div className="trade-label">{t('ss.suggestToggle')}</div>
             <div className="settings-hint">
-              在持有页与详情页按真实事件展示轻卡片（量化信号 / 账户身份 / 7天费率），不静默消耗 API 额度。
+              {t('ss.suggestDesc')}
             </div>
           </div>
           <Switch
-            aria-label="启用主动芝麻情境建议卡"
+            {...{ 'aria-label': t('ss.suggestToggle') }}
             checked={Boolean(proactive.enabled)}
             onCheckedChange={(checked) => {
               hapticSelection();
@@ -104,13 +107,13 @@ export default function SesameSettingsPanel({ onNotify }) {
 
             <div className="settings-toggle-row">
               <div style={{ flex: 1 }}>
-                <div className="trade-label">一手公告与持仓快讯主动巡检</div>
+                <div className="trade-label">{t('ss.patrolToggle')}</div>
                 <div className="settings-hint">
-                  直连 5 路一手金融源穿透持仓，简报附带官方原文与公告 PDF 链接，底栏光晕轻提醒。
+                  {t('ss.patrolDesc')}
                 </div>
               </div>
               <Switch
-                aria-label="一手公告与持仓快讯主动巡检"
+                {...{ 'aria-label': t('ss.patrolToggle') }}
                 checked={Boolean(proactive.intelEnabled)}
                 onCheckedChange={(checked) => {
                   hapticSelection();
@@ -123,9 +126,9 @@ export default function SesameSettingsPanel({ onNotify }) {
               <>
                 <div className="settings-budget-row" style={{ marginTop: 10 }}>
                   <div>
-                    <div className="trade-label">每日 AI 主动简报润色预算</div>
+                    <div className="trade-label">{t('ss.budgetTitle')}</div>
                     <div className="settings-hint">
-                      设为 0 纯本地零 Token（今日已用 {todayStats.aiBriefUsedToday}/{proactive.aiBriefDailyBudget ?? 5} 次）
+                      {t('ss.budgetDesc', { used: todayStats.aiBriefUsedToday, cap: proactive.aiBriefDailyBudget ?? 5 })}
                     </div>
                   </div>
                   <div className="settings-budget-pills">
@@ -139,7 +142,7 @@ export default function SesameSettingsPanel({ onNotify }) {
                           proactive.updateProactiveSettings({ aiBriefDailyBudget: n });
                         }}
                       >
-                        {n === 0 ? '0(零费)' : `${n}次`}
+                        {n === 0 ? t('ss.budgetZero') : t('ss.budgetTimes', { count: n })}
                       </button>
                     ))}
                   </div>
@@ -147,13 +150,13 @@ export default function SesameSettingsPanel({ onNotify }) {
 
                 <div className="settings-toggle-row" style={{ marginTop: 10 }}>
                   <div style={{ flex: 1 }}>
-                    <div className="trade-label">周末/盘后重磅法定公告推送</div>
+                    <div className="trade-label">{t('ss.weekendToggle')}</div>
                     <div className="settings-hint">
-                      非交易日白昼放行重磅法定公告；仍严格遵守每日总上限与夜间免打扰时段。
+                      {t('ss.weekendDesc')}
                     </div>
                   </div>
                   <Switch
-                    aria-label="周末盘后重磅法定公告推送"
+                    {...{ 'aria-label': t('ss.weekendToggle') }}
                     checked={Boolean(proactive.weekendStatutoryNotify)}
                     onCheckedChange={(checked) => {
                       hapticSelection();
@@ -170,7 +173,7 @@ export default function SesameSettingsPanel({ onNotify }) {
                   onClick={async () => {
                     hapticLight();
                     setScanning(true);
-                    onNotify?.('正在直连 5 个一手金融源巡检你的持仓...');
+                    onNotify?.(t('ss.notify.patrolling'));
                     try {
                       const res = await runPrimaryIntelPatrol({
                         force: true,
@@ -179,19 +182,19 @@ export default function SesameSettingsPanel({ onNotify }) {
                       if (res?.delivered > 0) {
                         hapticSuccess();
                         onNotify?.(
-                          `已从 ${res.totalRaw || 0} 条一手源筛出 ${res.delivered} 条情报发入芝麻`
+                          t('ss.notify.delivered', { raw: res.totalRaw || 0, count: res.delivered })
                         );
                       } else if (res?.skipped === 'empty_portfolio') {
-                        onNotify?.('请先录入持仓后再巡检持仓关联情报');
+                        onNotify?.(t('ss.notify.needHoldings'));
                       } else {
-                        onNotify?.(`已巡检 ${res?.totalRaw || 0} 条一手源，暂无打中持仓的高优新事件`);
+                        onNotify?.(t('ss.notify.none', { raw: res?.totalRaw || 0 }));
                       }
                     } finally {
                       setScanning(false);
                     }
                   }}
                 >
-                  {scanning ? '正在巡检 5 路一手源...' : '立即巡检一次一手公告与快讯'}
+                  {scanning ? t('ss.patrollingNow') : t('ss.patrolNow')}
                 </button>
               </>
             )}
@@ -202,9 +205,9 @@ export default function SesameSettingsPanel({ onNotify }) {
 
                 <div className="settings-budget-row">
                   <div>
-                    <div className="trade-label">OPPO 流体云 / 后台实时任务胶囊</div>
+                    <div className="trade-label">{t('ss.fluidTitle')}</div>
                     <div className="settings-hint">
-                      适配 Android 16 Live Updates（ColorOS 流体云），芝麻跑任务切后台时自动挂载实时胶囊。
+                      {t('ss.fluidDesc')}
                     </div>
                   </div>
                   <button
@@ -215,11 +218,11 @@ export default function SesameSettingsPanel({ onNotify }) {
                       hapticLight();
                       const opened = await openFluidCloudSettings();
                       if (!opened) {
-                        onNotify?.('请到手机「设置 → 通知 → 流体云/实时活动」中允许芝麻养基');
+                        onNotify?.(t('ss.notify.fluidPerm'));
                       }
                     }}
                   >
-                    打开系统「流体云 / 实时活动」权限设置
+                    {t('ss.openFluidSettings')}
                   </button>
                   <button
                     type="button"
@@ -229,11 +232,11 @@ export default function SesameSettingsPanel({ onNotify }) {
                       hapticLight();
                       const opened = await openBatteryOptimizationSettings();
                       if (!opened) {
-                        onNotify?.('请到手机「设置 → 电池 → 应用耗电管理」中设为允许完全后台行为');
+                        onNotify?.(t('ss.notify.batteryPerm'));
                       }
                     }}
                   >
-                    打开系统「电池优化豁免」防熄屏杀后台
+                    {t('ss.openBatterySettings')}
                   </button>
                 </div>
               </>
@@ -245,8 +248,8 @@ export default function SesameSettingsPanel({ onNotify }) {
       {/* 3. 长期记忆库（支持长文本折叠展开、分类搜索与单条编辑） */}
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">芝麻长期记忆库</span>
-          <span className="settings-card-meta num-tabular">{memories.length} 条记忆</span>
+          <span className="settings-card-title">{t('ss.memoryTitle')}</span>
+          <span className="settings-card-meta num-tabular">{t('ss.memoryMeta', { count: memories.length })}</span>
         </div>
         <MemoryManagerPanel onNotify={onNotify} />
       </section>
@@ -254,18 +257,18 @@ export default function SesameSettingsPanel({ onNotify }) {
       {/* 4. 快捷指令开关 */}
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">对话快捷指令栏</span>
+          <span className="settings-card-title">{t('ss.shortcutsTitle')}</span>
           <button
             type="button"
             className="settings-inline-reset"
             onClick={() => {
               hapticSelection();
               resetShortcuts();
-              onNotify?.('已恢复默认快捷指令');
+              onNotify?.(t('hub.defaultsRestored'));
             }}
           >
             <RotateCcw size={12} />
-            <span>恢复默认</span>
+            <span>{t('hub.restoreDefaults')}</span>
           </button>
         </div>
 
@@ -277,7 +280,7 @@ export default function SesameSettingsPanel({ onNotify }) {
                 <div className="settings-hint">{sc.prompt}</div>
               </div>
               <Switch
-                aria-label={`快捷指令 ${sc.label}`}
+                {...{ 'aria-label': t('ss.shortcutAria', { label: sc.label }) }}
                 checked={sc.enabled !== false}
                 onCheckedChange={(checked) => {
                   hapticSelection();

@@ -15,8 +15,11 @@ import {
   hapticWarning,
   hapticError,
 } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 export default function AccountsSettingsPanel({ onNotify }) {
+  // 订阅语言变化：切换语言时本面板文案即时刷新
+  useI18n();
   const {
     accounts,
     selectedAccountId,
@@ -63,14 +66,15 @@ export default function AccountsSettingsPanel({ onNotify }) {
     const created = addAccount(newName, newColor, newRole);
     if (!created) {
       hapticError();
-      onNotify?.('请输入不重复的账户名称');
+      onNotify?.(t('acc.duplicate'));
       return;
     }
     hapticSuccess();
     setNewName('');
     setNewColor(ACCOUNT_PALETTE[(accounts.length + 1) % ACCOUNT_PALETTE.length]);
-    const roleLabel = newRole === 'real' ? '实盘' : newRole === 'sim' ? '模拟' : '未标注';
-    onNotify?.(`已新增${roleLabel}账户：${created.name}`);
+    const roleLabel =
+      newRole === 'real' ? t('acc.role.real') : newRole === 'sim' ? t('acc.role.sim') : t('acc.role.none');
+    onNotify?.(t('acc.created', { role: roleLabel, name: created.name }));
   };
 
   const startEdit = (acc) => {
@@ -84,18 +88,18 @@ export default function AccountsSettingsPanel({ onNotify }) {
     const res = renameAccount(accId, editName, editColor);
     if (!res.ok) {
       hapticError();
-      onNotify?.(res.reason || '改名失败');
+      onNotify?.(res.reason || t('acc.renameFailed'));
       return;
     }
     hapticSuccess();
     setEditingId(null);
-    onNotify?.(`已更新账户名：${editName.trim()}`);
+    onNotify?.(t('acc.renamed', { name: editName.trim() }));
   };
 
   const handleConfirmDelete = (acc) => {
     if (accounts.length <= 1) {
       hapticError();
-      onNotify?.('至少需保留 1 个账户');
+      onNotify?.(t('acc.keepOne'));
       return;
     }
     hapticWarning();
@@ -110,17 +114,17 @@ export default function AccountsSettingsPanel({ onNotify }) {
     if (res.ok) {
       const msg =
         removed.totalRemoved > 0
-          ? `已删除「${acc.name}」并清空其 ${removed.totalRemoved} 条关联持仓/记录`
-          : `已删除账户：${acc.name}`;
+          ? t('acc.deleted', { name: acc.name, count: removed.totalRemoved })
+          : t('acc.deletedSimple', { name: acc.name });
       toast(msg, {
         duration: 5000,
         action: {
-          label: '撤销',
+          label: t('acc.undo'),
           onClick: () => {
             hapticSuccess();
             replaceAccountState(prevAccountSnapshot);
             restoreUndoSnapshot(prevTradeSnapshot);
-            toast(`已恢复账户「${acc.name}」及其全部记录`, { duration: 2200 });
+            toast(t('acc.restored', { name: acc.name }), { duration: 2200 });
           },
         },
       });
@@ -131,8 +135,8 @@ export default function AccountsSettingsPanel({ onNotify }) {
     <div key="settings-accounts" className="settings-sub-stack cal-pane-motion">
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">新增账本账户</span>
-          <span className="settings-card-meta">区分实盘与模拟资金</span>
+          <span className="settings-card-title">{t('acc.addTitle')}</span>
+          <span className="settings-card-meta">{t('acc.addMeta')}</span>
         </div>
 
         <form className="acc-add-box" onSubmit={handleAdd} style={{ marginBottom: 0 }}>
@@ -142,7 +146,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
               className="acc-pill-input"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="新增账户名（如：招商银行、京东金融）"
+              {...{ placeholder: t('acc.namePlaceholder') }}
               maxLength={14}
             />
             <Button
@@ -152,11 +156,11 @@ export default function AccountsSettingsPanel({ onNotify }) {
               icon={<Plus />}
               disabled={!newName.trim()}
             >
-              添加
+              {t('acc.add')}
             </Button>
           </div>
           <div className="acc-add-meta-row">
-            <div className="acc-color-dots" role="radiogroup" aria-label="账户标识颜色">
+            <div className="acc-color-dots" role="radiogroup" {...{ 'aria-label': t('acc.color') }}>
               {ACCOUNT_PALETTE.map((c) => (
                 <button
                   key={c}
@@ -167,14 +171,14 @@ export default function AccountsSettingsPanel({ onNotify }) {
                     hapticSelection();
                     setNewColor(c);
                   }}
-                  aria-label={`选择颜色 ${c}`}
+                  {...{ 'aria-label': t('acc.colorPick', { color: c }) }}
                 />
               ))}
             </div>
-            <div className="acc-role-toggle" role="group" aria-label="新账户性质">
+            <div className="acc-role-toggle" role="group" {...{ 'aria-label': t('acc.roleLabel') }}>
               {[
-                { key: 'real', label: '实盘' },
-                { key: 'sim', label: '模拟' },
+                { key: 'real', label: t('acc.role.real') },
+                { key: 'sim', label: t('acc.role.sim') },
               ].map((opt) => (
                 <button
                   key={opt.key}
@@ -195,13 +199,19 @@ export default function AccountsSettingsPanel({ onNotify }) {
 
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">全部账户 ({accounts.length})</span>
+          <span className="settings-card-title">{t('acc.listTitle', { count: accounts.length })}</span>
           <span className="settings-card-meta">
-            当前视角：{selectedAccountId === 'all' ? '全部账户' : accounts.find((a) => a.id === selectedAccountId)?.name || '全部'}
+            {t('acc.currentView', {
+              name:
+                selectedAccountId === 'all'
+                  ? t('portfolio.account.all')
+                  : accounts.find((a) => a.id === selectedAccountId)?.name ||
+                    t('portfolio.account.allShort'),
+            })}
           </span>
         </div>
 
-        <div className="settings-account-quick-strip" role="group" aria-label="快速切换当前默认视角">
+        <div className="settings-account-quick-strip" role="group" {...{ 'aria-label': t('acc.ariaQuickSwitch') }}>
           <button
             type="button"
             className={`settings-budget-pill ${selectedAccountId === 'all' ? 'active' : ''}`}
@@ -210,7 +220,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
               selectAccount('all');
             }}
           >
-            全部账户
+            {t('portfolio.account.all')}
           </button>
           {accounts.map((acc) => (
             <button
@@ -251,7 +261,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
                         type="button"
                         className="acc-icon-pill primary spring-press"
                         onClick={() => saveEdit(acc.id)}
-                        aria-label="保存改名"
+                        {...{ 'aria-label': t('acc.saveRename') }}
                       >
                         <Check size={15} strokeWidth={2.4} />
                       </button>
@@ -259,7 +269,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
                         type="button"
                         className="acc-icon-pill spring-press"
                         onClick={() => setEditingId(null)}
-                        aria-label="取消改名"
+                        {...{ 'aria-label': t('acc.cancelRename') }}
                       >
                         <X size={15} strokeWidth={2.2} />
                       </button>
@@ -275,7 +285,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
                             hapticSelection();
                             setEditColor(c);
                           }}
-                          aria-label={`切换颜色 ${c}`}
+                          {...{ 'aria-label': t('acc.colorSwitch', { color: c }) }}
                         />
                       ))}
                     </div>
@@ -283,11 +293,11 @@ export default function AccountsSettingsPanel({ onNotify }) {
                 ) : isConfirmingDel ? (
                   <div className="acc-confirm-row">
                     <div className="acc-confirm-text">
-                      <strong>确认删除「{acc.name}」？</strong>
+                      <strong>{t('acc.confirmDeleteTitle', { name: acc.name })}</strong>
                       <span>
                         {count > 0
-                          ? `将同步删除该账户下 ${count} 条持仓/记录，不会并入其他账户`
-                          : '删除后可随时重新添加'}
+                          ? t('acc.confirmDeleteBody', { count })
+                          : t('acc.confirmDeleteNote')}
                       </span>
                     </div>
                     <div className="acc-row-actions">
@@ -296,14 +306,14 @@ export default function AccountsSettingsPanel({ onNotify }) {
                         className="acc-action-pill spring-press"
                         onClick={() => setConfirmDeleteId(null)}
                       >
-                        取消
+                        {t('acc.cancel')}
                       </button>
                       <button
                         type="button"
                         className="acc-action-pill danger spring-press"
                         onClick={() => handleConfirmDelete(acc)}
                       >
-                        确认删除
+                        {t('acc.confirmDelete')}
                       </button>
                     </div>
                   </div>
@@ -314,7 +324,7 @@ export default function AccountsSettingsPanel({ onNotify }) {
                       <div className="acc-view-meta">
                         <div className="acc-view-name-line">
                           <span className="acc-view-name">{acc.name}</span>
-                          <div className="acc-role-toggle is-inline" role="group" aria-label={`${acc.name} 性质`}>
+                          <div className="acc-role-toggle is-inline" role="group" {...{ 'aria-label': t('acc.roleOf', { name: acc.name }) }}>
                             <button
                               type="button"
                               className={`acc-role-chip ${acc.role === 'real' ? 'is-active is-real' : ''}`}
@@ -324,12 +334,12 @@ export default function AccountsSettingsPanel({ onNotify }) {
                                 setAccountRole(acc.id, nextR);
                                 onNotify?.(
                                   nextR === 'real'
-                                    ? `已标注「${acc.name}」为实盘账户`
-                                    : `已取消「${acc.name}」实盘标注`
+                                    ? t('acc.markedReal', { name: acc.name })
+                                    : t('acc.unmarkedReal', { name: acc.name })
                                 );
                               }}
                             >
-                              实盘
+                              {t('acc.role.real')}
                             </button>
                             <button
                               type="button"
@@ -340,17 +350,17 @@ export default function AccountsSettingsPanel({ onNotify }) {
                                 setAccountRole(acc.id, nextR);
                                 onNotify?.(
                                   nextR === 'sim'
-                                    ? `已标注「${acc.name}」为模拟账户`
-                                    : `已取消「${acc.name}」模拟标注`
+                                    ? t('acc.markedSim', { name: acc.name })
+                                    : t('acc.unmarkedSim', { name: acc.name })
                                 );
                               }}
                             >
-                              模拟
+                              {t('acc.role.sim')}
                             </button>
                           </div>
                         </div>
                         <span className="acc-view-sub tabular-nums">
-                          {count > 0 ? `${count} 条持仓/交易与关联记录` : '暂无记录'}
+                          {count > 0 ? t('acc.recordCountLong', { count }) : t('acc.noRecords')}
                         </span>
                       </div>
                     </div>
@@ -361,17 +371,17 @@ export default function AccountsSettingsPanel({ onNotify }) {
                         onClick={() => startEdit(acc)}
                       >
                         <Pencil size={12} strokeWidth={2.2} />
-                        <span>改名</span>
+                        <span>{t('acc.rename')}</span>
                       </button>
                       <button
                         type="button"
                         className="acc-action-pill danger spring-press"
                         disabled={!canDelete}
-                        title={canDelete ? `删除 ${acc.name}` : '至少需保留 1 个账户'}
+                        {...{ title: canDelete ? t('acc.deleteAria', { name: acc.name }) : t('acc.keepOne') }}
                         onClick={() => setConfirmDeleteId(acc.id)}
                       >
                         <Trash2 size={12} strokeWidth={2.2} />
-                        <span>删除</span>
+                        <span>{t('acc.delete')}</span>
                       </button>
                     </div>
                   </div>

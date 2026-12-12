@@ -181,6 +181,11 @@ locale.zh-CN                  语言名
 | `src/components/advisor/SesameHubModal.jsx` | 芝麻控制中心（五栏：聊天历史 / 模型 / 人设记忆 / 快捷指令 / 策略任务） |
 | `src/components/advisor/AdvisorView.jsx` | 芝麻对话主界面（2338 行：KPI、重仓穿透、消息流、快捷指令、洞察建议） |
 | `src/components/settings/SettingsPage.jsx` | 设置主页（1513 行：AI 模型、外观性能、止盈止损、量化决策窗、导出导入） |
+| `src/components/settings/AccountsSettingsPanel.jsx` | 账户管理面板 |
+| `src/components/settings/SesameSettingsPanel.jsx` | 芝麻人设与主动交互面板 |
+| `src/components/settings/HapticsSettingsPanel.jsx` | 触感反馈与震动面板 |
+
+> **设置域（`src/components/settings/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
 > **advisor 域（`src/components/advisor/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -189,8 +194,7 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. 设置域剩余：`AccountsSettingsPanel`(48)、`HapticsSettingsPanel`(35)、`SesameSettingsPanel`(37)
-3. `calendar/ProfitCalendarView.jsx`(58)、`detail/FundDetailPage.jsx`(54)、`market/SectorDetailPage.jsx`(40) 等
+2. `calendar/ProfitCalendarView.jsx`(58)、`detail/FundDetailPage.jsx`(54)、`market/SectorDetailPage.jsx`(40)、`market/IndexDetailPage.jsx`(38)、`strategy/StrategyPanel.jsx`(37)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 

@@ -11,6 +11,7 @@ import { Vibrate, Sparkles, Check, AlertTriangle } from 'lucide-react';
 import SegmentedControl from '../ui/SegmentedControl';
 import useSettingsStore from '../../store/useSettingsStore';
 import { isIosNative } from '../../utils/mobileInit';
+import { t, useI18n } from '../../i18n';
 import {
   HAPTIC_PRESETS,
   clampHapticIntensity,
@@ -23,12 +24,14 @@ import {
 } from '../../utils/haptics';
 
 function describeIntensityPreset(intensity) {
-  if (intensity <= 0.45) return '轻盈';
-  if (intensity >= 0.82) return '扎实';
-  return '清脆';
+  if (intensity <= 0.45) return t('set.hapticsLight');
+  if (intensity >= 0.82) return t('set.hapticsSolid');
+  return t('set.hapticsCrisp');
 }
 
 export default function HapticsSettingsPanel({ onNotify }) {
+  // 订阅语言变化：切换语言时本面板文案即时刷新
+  useI18n();
   const settings = useSettingsStore();
   const [caps, setCaps] = useState(null);
   const lastPreviewAtRef = useRef(0);
@@ -57,7 +60,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
     settings.updateSettings({ hapticsEnabled: true, hapticsEngine: safeEngine });
     triggerHaptic('nav', { force: true, engine: safeEngine, intensity });
     const meta = engineOptions.find((e) => e.value === safeEngine);
-    onNotify?.(`已切换马达引擎：${meta?.label || safeEngine}`);
+    onNotify?.(t('hx.engineSwitched', { engine: meta?.label || safeEngine }));
   };
 
   const handleIntensitySlide = (val) => {
@@ -78,7 +81,12 @@ export default function HapticsSettingsPanel({ onNotify }) {
       hapticsIntensity: preset.intensity,
     });
     triggerHaptic('nav', { force: true, engine, intensity: preset.intensity });
-    onNotify?.(`已切换触感幅度：${preset.label}（${Math.round(preset.intensity * 100)}%）`);
+    onNotify?.(
+      t('hx.intensitySwitched', {
+        label: preset.label,
+        pct: Math.round(preset.intensity * 100),
+      })
+    );
   };
 
   const hardwareHint = getHapticsHardwareHint({ isIos: ios, caps });
@@ -88,26 +96,26 @@ export default function HapticsSettingsPanel({ onNotify }) {
       {/* 1. 总开关、引擎切换与幅度调校 */}
       <section className="settings-card">
         <div className="settings-card-head">
-          <span className="settings-card-title">马达触感与震动幅度</span>
+          <span className="settings-card-title">{t('hx.title')}</span>
           <span className="settings-card-meta num-tabular">
-            {enabled ? `${activePresetLabel} · ${intensityPct}%` : '已关闭'}
+            {enabled ? `${activePresetLabel} · ${intensityPct}%` : t('hx.off')}
           </span>
         </div>
 
         <div className="settings-toggle-row">
           <div style={{ flex: 1 }}>
-            <div className="trade-label">启用触感反馈</div>
+            <div className="trade-label">{t('hx.enableLabel')}</div>
             <div className="settings-hint">{hardwareHint}</div>
           </div>
           <Switch
-            aria-label="触感反馈"
+            {...{ 'aria-label': t('hx.enableAria') }}
             checked={enabled}
             onCheckedChange={(checked) => {
               settings.updateSettings({ hapticsEnabled: checked });
               if (checked) {
                 triggerHaptic('success', { force: true, engine, intensity });
               }
-              onNotify?.(checked ? '已开启触感反馈' : '已关闭触感反馈');
+              onNotify?.(checked ? t('hx.enableOn') : t('hx.enableOff'));
             }}
           />
         </div>
@@ -119,9 +127,9 @@ export default function HapticsSettingsPanel({ onNotify }) {
                 <div className="settings-divider" />
 
                 <div className="settings-group">
-                  <label className="trade-label">马达驱动引擎（可当场试按对比脆度）</label>
+                  <label className="trade-label">{t('hx.engineLabel')}</label>
                   <SegmentedControl
-                    aria-label="马达驱动引擎"
+                    {...{ 'aria-label': t('hx.engineAria') }}
                     fullWidth
                     size="sm"
                     value={engine}
@@ -129,7 +137,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
                     options={engineOptions}
                   />
                   <div className="settings-hint" style={{ marginTop: 6 }}>
-                    当前：{activeEngineMeta?.hint}
+                    {t('hx.currentEngine', { hint: activeEngineMeta?.hint })}
                   </div>
                 </div>
 
@@ -139,13 +147,13 @@ export default function HapticsSettingsPanel({ onNotify }) {
 
             <div className="settings-group">
               <div className="settings-toggle-row">
-                <label className="trade-label">震动幅度（轻重调节）</label>
+                <label className="trade-label">{t('hx.intensityLabel')}</label>
                 <span className="preview-value num-tabular">
                   {intensityPct}% · {activePresetLabel}
                 </span>
               </div>
 
-              <div className="haptics-preset-grid" role="group" aria-label="震动幅度快捷预设">
+              <div className="haptics-preset-grid" role="group" {...{ 'aria-label': t('hx.intensityAria') }}>
                 {HAPTIC_PRESETS.map((preset) => {
                   const isActive = Math.abs(intensity - preset.intensity) <= 0.06;
                   return (
@@ -163,7 +171,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
               </div>
 
               <Slider
-                aria-label="震动幅度百分比"
+                {...{ 'aria-label': t('hx.intensityPercentAria') }}
                 min={20}
                 max={100}
                 step={2}
@@ -172,9 +180,9 @@ export default function HapticsSettingsPanel({ onNotify }) {
                 className="yangji-glisse-slider"
               />
               <div className="settings-slider-scale">
-                <span>轻盈 20%</span>
-                <span>清脆 68%</span>
-                <span>扎实 100%</span>
+                <span>{t('hx.presetLight')}</span>
+                <span>{t('hx.presetCrisp')}</span>
+                <span>{t('hx.presetSolid')}</span>
               </div>
             </div>
 
@@ -182,7 +190,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
 
             {/* 现场试震台 */}
             <div className="settings-group">
-              <div className="trade-label">现场试手感（点一下直接感受当前触感强度）</div>
+              <div className="trade-label">{t('hx.tryLabel')}</div>
               <div className="haptics-test-grid">
                 <button
                   type="button"
@@ -190,7 +198,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
                   onClick={() => triggerHaptic('nav', { force: true, engine, intensity })}
                 >
                   <Vibrate size={14} strokeWidth={2.2} />
-                  <span>底栏轻嗒</span>
+                  <span>{t('hx.tryNav')}</span>
                 </button>
                 <button
                   type="button"
@@ -198,7 +206,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
                   onClick={() => triggerHaptic('success', { force: true, engine, intensity })}
                 >
                   <Check size={14} strokeWidth={2.4} />
-                  <span>确认成功</span>
+                  <span>{t('hx.trySuccess')}</span>
                 </button>
                 <button
                   type="button"
@@ -206,7 +214,7 @@ export default function HapticsSettingsPanel({ onNotify }) {
                   onClick={() => triggerHaptic('warning', { force: true, engine, intensity })}
                 >
                   <AlertTriangle size={14} strokeWidth={2.2} />
-                  <span>删除警示</span>
+                  <span>{t('hx.tryDelete')}</span>
                 </button>
               </div>
             </div>
@@ -218,19 +226,19 @@ export default function HapticsSettingsPanel({ onNotify }) {
       {enabled && (
         <section className="settings-card">
           <div className="settings-card-head">
-            <span className="settings-card-title">分场景触发控制</span>
-            <span className="settings-card-meta">按需单独开关</span>
+            <span className="settings-card-title">{t('hx.sceneTitle')}</span>
+            <span className="settings-card-meta">{t('hx.sceneMeta')}</span>
           </div>
 
           <div className="settings-toggle-row">
             <div style={{ flex: 1 }}>
-              <div className="trade-label">底栏导航与分段切换</div>
+              <div className="trade-label">{t('hx.navLabel')}</div>
               <div className="settings-hint">
-                切换底部 5 宫格页面、账户胶囊、排序与视图分段时，以清脆短脉冲回应。
+                {t('hx.navDesc')}
               </div>
             </div>
             <Switch
-              aria-label="底栏导航与分段切换触感"
+              {...{ 'aria-label': t('hx.navAria') }}
               checked={settings.hapticsNav !== false}
               onCheckedChange={(checked) => {
                 settings.updateSettings({ hapticsNav: checked });
@@ -243,13 +251,13 @@ export default function HapticsSettingsPanel({ onNotify }) {
 
           <div className="settings-toggle-row">
             <div style={{ flex: 1 }}>
-              <div className="trade-label">左滑删除刻度卡扣</div>
+              <div className="trade-label">{t('hx.swipeLabel')}</div>
               <div className="settings-hint">
-                在持有页或自选页左滑基金跨过展开线时，给一次轻巧物理卡扣提示。
+                {t('hx.swipeDesc')}
               </div>
             </div>
             <Switch
-              aria-label="左滑删除刻度触感"
+              {...{ 'aria-label': t('hx.swipeAria') }}
               checked={settings.hapticsSwipe !== false}
               onCheckedChange={(checked) => {
                 settings.updateSettings({ hapticsSwipe: checked });
@@ -262,13 +270,13 @@ export default function HapticsSettingsPanel({ onNotify }) {
 
           <div className="settings-toggle-row">
             <div style={{ flex: 1 }}>
-              <div className="trade-label">按钮、交易确认与警示</div>
+              <div className="trade-label">{t('hx.actionLabel')}</div>
               <div className="settings-hint">
-                录入持仓、撤销恢复、删除警示、发送芝麻消息与点开一手官方原文时触发。
+                {t('hx.actionDesc')}
               </div>
             </div>
             <Switch
-              aria-label="操作确认与警示触感"
+              {...{ 'aria-label': t('hx.actionAria') }}
               checked={settings.hapticsActions !== false}
               onCheckedChange={(checked) => {
                 settings.updateSettings({ hapticsActions: checked });
