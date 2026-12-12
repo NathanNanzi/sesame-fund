@@ -271,7 +271,12 @@ test('v5.6.3 不变量 5（非均匀泊松脉冲 CV 门禁 + 3 档密度梯度 +
 
   assert.match(settingsSrc, /danmakuDensity:\s*'balanced'/);
   assert.match(settingsSrc, /setDanmakuDensity:/);
-  assert.match(displayPanelSrc, /看盘实时弹幕设置/);
+  // 文案已走 i18n：校验 key 被使用，且中英词典都补齐了对应词条
+  assert.match(displayPanelSrc, /t\('settings\.danmaku\.title'\)/);
+  const zhDict = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/zh-CN.js'), 'utf8');
+  const enDict = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/en-US.js'), 'utf8');
+  assert.match(zhDict, /'settings\.danmaku\.title':\s*'看盘实时弹幕设置'/);
+  assert.match(enDict, /'settings\.danmaku\.title':/);
   assert.match(displayPanelSrc, /setDanmakuDensity/);
   assert.doesNotMatch(overlaySrc, /post_ip|刚刚|分钟前/, '弹幕气泡不得附带属地/时间现场徽标，保持纯文字极简');
 });

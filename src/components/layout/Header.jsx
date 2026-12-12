@@ -9,14 +9,29 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Toolbar, Spinner } from 'glisse';
 import { RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { hapticLight } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
-const TAB_TITLES = {
-  portfolio: '持有',
-  watchlist: '自选',
-  advisor: '芝麻',
-  market: '行情',
-  calendar: '收益',
+const TAB_TITLE_KEYS = {
+  portfolio: 'header.title.portfolio',
+  watchlist: 'header.title.watchlist',
+  advisor: 'header.title.advisor',
+  market: 'header.title.market',
+  calendar: 'header.title.calendar',
 };
+
+/** 大标题日期：固定按中国时区（+8）算交易日，但按当前语言格式化 */
+function formatMarketDate(locale) {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(d);
+  } catch {
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+  }
+}
 
 function Header({
   activeTab = 'portfolio',
@@ -24,18 +39,17 @@ function Header({
   onRefreshAll,
   isRefreshing = false,
 }) {
-  const dateLabel = useMemo(() => {
-    const d = new Date(Date.now() + 8 * 3600 * 1000);
-    return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
-  }, []);
+  // 订阅语言变化：切换语言时标题、工具栏与日期一起刷新
+  const { locale } = useI18n();
+  const dateLabel = useMemo(() => formatMarketDate(locale), [locale]);
 
   const toolbarItems = useMemo(
     () => [
       [
         {
-          label: isRefreshing ? '正在刷新行情' : '刷新行情',
+          label: isRefreshing ? t('header.refreshing') : t('header.refresh'),
           icon: isRefreshing ? (
-            <Spinner size="sm" aria-label="刷新中" />
+            <Spinner size="sm" {...{ 'aria-label': t('header.ariaRefreshing') }} />
           ) : (
             <RefreshCw strokeWidth={2} />
           ),
@@ -46,7 +60,7 @@ function Header({
           },
         },
         {
-          label: '设置',
+          label: t('header.settings'),
           icon: <SlidersHorizontal strokeWidth={2} />,
           onSelect: () => {
             hapticLight();
@@ -55,7 +69,8 @@ function Header({
         },
       ],
     ],
-    [isRefreshing, onRefreshAll, onOpenSettings]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isRefreshing, onRefreshAll, onOpenSettings, locale]
   );
 
   const isAdvisorTab = activeTab === 'advisor';
@@ -65,7 +80,9 @@ function Header({
       <div className="stocks-topbar-inner">
         <div className="stocks-title-block">
           <div className="stocks-title-line">
-            <h1 className="stocks-large-title">{TAB_TITLES[activeTab] || '芝麻养基'}</h1>
+            <h1 className="stocks-large-title">
+              {TAB_TITLE_KEYS[activeTab] ? t(TAB_TITLE_KEYS[activeTab]) : t('app.name')}
+            </h1>
             <AnimatePresence>
               {isRefreshing && !isAdvisorTab && (
                 <motion.span
@@ -76,7 +93,7 @@ function Header({
                   transition={{ type: 'spring', duration: 0.34, bounce: 0.14 }}
                   className="fluid-status-capsule"
                 >
-                  更新中
+                  {t('header.updating')}
                 </motion.span>
               )}
             </AnimatePresence>
@@ -86,7 +103,7 @@ function Header({
 
         {/* Glisse 原生液态玻璃双联操作胶囊（刷新 + 设置） */}
         <Toolbar
-          aria-label="顶部操作栏"
+          {...{ 'aria-label': t('header.ariaToolbar') }}
           items={toolbarItems}
           className="yangji-glisse-toolbar"
         />

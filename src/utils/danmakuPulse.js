@@ -12,6 +12,7 @@ export const DANMAKU_DENSITY_PRESETS = {
   sparse: {
     id: 'sparse',
     label: '清爽',
+    labelKey: 'danmaku.density.sparse',
     desc: '2 轨慢节奏，安静不打扰看线',
     lanes: 2,
     maxActive: 5,
@@ -27,6 +28,7 @@ export const DANMAKU_DENSITY_PRESETS = {
   balanced: {
     id: 'balanced',
     label: '适中',
+    labelKey: 'danmaku.density.balanced',
     desc: '3 轨略密脉冲，更有一起看盘感（推荐）',
     lanes: 3,
     maxActive: 9,
@@ -42,6 +44,7 @@ export const DANMAKU_DENSITY_PRESETS = {
   dense: {
     id: 'dense',
     label: '热闹',
+    labelKey: 'danmaku.density.dense',
     desc: '4 轨高频脉冲，近似看盘直播间氛围',
     lanes: 4,
     maxActive: 13,

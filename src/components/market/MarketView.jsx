@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { RefreshCw, Plus, Check, SlidersHorizontal } from 'lucide-react';
 import { Sheet, Button } from 'glisse';
 import SegmentedControl from '../ui/SegmentedControl';
+import { t, useI18n } from '../../i18n';
 import Sparkline from '../ui/Sparkline';
 import useSettingsStore from '../../store/useSettingsStore';
 import {
@@ -32,6 +33,8 @@ function toneOf(num) {
 }
 
 function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
+  // 订阅语言变化：切换语言时本页文案即时刷新
+  useI18n();
   const selectedIndexIds = useSettingsStore((s) => s.selectedIndexIds);
   const setSelectedIndexIds = useSettingsStore((s) => s.setSelectedIndexIds);
 
@@ -58,7 +61,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
       const list = await fetchAllMarketIndices();
       if (list.length > 0) setIndices(list);
     } catch {
-      if (indices.length === 0) onNotify?.('大盘指数获取失败');
+      if (indices.length === 0) onNotify?.(t('market.error.indices'));
     }
   }, [indices.length, onNotify]);
 
@@ -214,13 +217,13 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
     const exists = selectedIndexIds.includes(id);
     if (exists) {
       if (selectedIndexIds.length <= 1) {
-        onNotify?.('至少保留 1 个大盘指数');
+        onNotify?.(t('market.indices.notifyMin'));
         return;
       }
       setSelectedIndexIds(selectedIndexIds.filter((x) => x !== id));
     } else {
       if (selectedIndexIds.length >= 9) {
-        onNotify?.('最多支持选择 9 个大盘指数（3 页 × 3 个）');
+        onNotify?.(t('market.indices.notifyMax'));
         return;
       }
       setSelectedIndexIds([...selectedIndexIds, id]);
@@ -235,7 +238,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
   return (
     <div className="stocks-page">
       {/* 1. 苹果 3 个/页整页翻页大盘指数（绝无半张截断 + 最后一页自动补编辑槽，最多 9 个） */}
-      <section className="market-pager-section" aria-label="全球与A股核心指数">
+      <section className="market-pager-section" {...{ 'aria-label': t('market.indices.aria') }}>
         <div
           ref={pagerRef}
           className="market-indices-pager"
@@ -255,7 +258,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
                       <span className="edit-slot-plus">
                         <Plus size={18} strokeWidth={2.3} />
                       </span>
-                      <span className="edit-slot-label">编辑指数</span>
+                      <span className="edit-slot-label">{t('market.indices.edit')}</span>
                       <span className="edit-slot-sub tabular-nums">
                         {selectedIndexIds.length}/9
                       </span>
@@ -297,7 +300,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
                 type="button"
                 className={`pager-dot ${activePage === idx ? 'active' : ''}`}
                 onClick={() => scrollToPage(idx)}
-                aria-label={`切换到第 ${idx + 1} 页大盘指数`}
+                {...{ 'aria-label': t('market.indices.pageAria', { page: idx + 1 }) }}
               />
             ))}
           </div>
@@ -307,7 +310,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
             onClick={() => setEditIndicesOpen(true)}
           >
             <SlidersHorizontal size={12} />
-            <span>管理 ({selectedIndexIds.length}/9)</span>
+            <span>{t('market.indices.manage', { count: selectedIndexIds.length })}</span>
           </button>
         </div>
       </section>
@@ -316,17 +319,21 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
       <section className="stocks-padded-x">
         <div className="apple-section-flat dist-card">
           <div className="section-card-head">
-            <h2 className="section-card-title">基金涨跌分布</h2>
+            <h2 className="section-card-title">{t('market.dist.title')}</h2>
             <div className="dist-meta-right">
               <span className="dist-date tabular-nums">
-                {dist ? `更新 ${dist.navDate}` : loadingDist ? '汇总中...' : '--'}
+                {dist
+                  ? t('market.dist.updated', { date: dist.navDate })
+                  : loadingDist
+                    ? t('market.dist.summarizing')
+                    : '--'}
               </span>
               <button
                 type="button"
                 className="mini-icon-btn"
                 onClick={() => loadDistribution(true)}
                 disabled={loadingDist}
-                aria-label="刷新基金涨跌分布"
+                {...{ 'aria-label': t('market.dist.ariaRefresh') }}
               >
                 <RefreshCw size={13} className={loadingDist ? 'apple-spin' : ''} />
               </button>
@@ -335,7 +342,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
 
           {dist ? (
             <>
-              <div className="dist-bars-grid" role="img" aria-label="全市场基金涨跌幅分布">
+              <div className="dist-bars-grid" role="img" {...{ 'aria-label': t('market.dist.ariaChart') }}>
                 {dist.buckets.map((b) => {
                   const heightPct =
                     b.count > 0 ? Math.max(6, Math.round((b.count / maxBucket) * 100)) : 2;
@@ -356,7 +363,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
 
               <div className="dist-breadth-row">
                 <span className="dist-breadth-fall tabular-nums">
-                  下跌 <strong>{dist.fallCount}</strong>
+                  {t('market.dist.fall')} <strong>{dist.fallCount}</strong>
                 </span>
                 <div className="dist-breadth-track">
                   <span className="breadth-seg-fall" style={{ width: `${fallPct}%` }} />
@@ -364,7 +371,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
                   <span className="breadth-seg-rise" style={{ width: `${risePct}%` }} />
                 </div>
                 <span className="dist-breadth-rise tabular-nums">
-                  <strong>{dist.riseCount}</strong> 上涨
+                  <strong>{dist.riseCount}</strong> {t('market.dist.rise')}
                 </span>
               </div>
             </>
@@ -372,7 +379,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
             <div className="dist-loading-placeholder">
               <div className="skeleton-line" style={{ width: '100%', height: 96 }} />
               <span className="dist-loading-hint">
-                首次正在汇总全市场 20,000+ 只公募基金净值分布，完成后当日 0ms 秒开
+                {t('market.dist.firstLoadHint')}
               </span>
             </div>
           )}
@@ -388,8 +395,8 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
             value={boardType}
             onChange={setBoardType}
             options={[
-              { value: 'hy2', label: '行业板块' },
-              { value: 'gn', label: '概念板块' },
+              { value: 'hy2', label: t('market.sector.industry') },
+              { value: 'gn', label: t('market.sector.concept') },
             ]}
           />
           <SegmentedControl
@@ -398,8 +405,8 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
             value={sortDir}
             onChange={setSortDir}
             options={[
-              { value: 'down', label: '涨幅榜' },
-              { value: 'up', label: '跌幅榜' },
+              { value: 'down', label: t('market.rank.gainers') },
+              { value: 'up', label: t('market.rank.losers') },
             ]}
           />
         </div>
@@ -437,7 +444,11 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
                         </>
                       ) : (
                         <span className="tabular-nums">
-                          换手 {Number.isFinite(sec.turnoverRate) ? `${sec.turnoverRate.toFixed(2)}%` : '--'}
+                          {t('market.sector.turnover', {
+                            rate: Number.isFinite(sec.turnoverRate)
+                              ? `${sec.turnoverRate.toFixed(2)}%`
+                              : '--',
+                          })}
                         </span>
                       )}
                     </div>
@@ -473,12 +484,21 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
                   disabled={loadingMoreSectors}
                 >
                   {loadingMoreSectors
-                    ? '正在加载更多板块...'
-                    : `加载更多（已显示 ${sectors.length} / ${sectorTotal || sectors.length}）`}
+                    ? t('market.sector.loadingMore')
+                    : t('market.sector.loadMore', {
+                        shown: sectors.length,
+                        total: sectorTotal || sectors.length,
+                      })}
                 </button>
               ) : sectorTotal > 0 ? (
                 <span className="sector-list-end-note tabular-nums">
-                  已展示全部 {sectors.length} 个{boardType === 'hy2' ? '行业' : '概念'}板块
+                  {t('market.sector.allShown', {
+                    count: sectors.length,
+                    suffix:
+                      boardType === 'hy2'
+                        ? t('market.sector.suffixIndustry')
+                        : t('market.sector.suffixConcept'),
+                  })}
                 </span>
               ) : null}
             </div>
@@ -490,7 +510,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
       <Sheet
         open={editIndicesOpen}
         onOpenChange={setEditIndicesOpen}
-        title="自定义大盘指数"
+        {...{ title: t('market.indices.sheetTitle') }}
         closeButton
         snapPoints={[0.86]}
         fadeFromIndex={0}
@@ -498,7 +518,7 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
       >
         <div className="glisse-sheet-inner" data-lg-no-drag="">
           <p className="apple-sheet-subtitle" style={{ marginBottom: 10 }}>
-            每页展示 3 个完整指数，最多可选 9 个（已选 {selectedIndexIds.length}/9）
+            {t('market.indices.pickerHint', { count: selectedIndexIds.length })}
           </p>
 
           <div className="index-picker-grid">
@@ -525,16 +545,16 @@ function MarketView({ onOpenIndex, onOpenSector, onNotify }) {
 
           <div className="apple-sheet-footer">
             <span className="batch-summary">
-              当前将分为{' '}
+              {t('market.indices.pagesBefore')}{' '}
               <strong>
                 {Math.ceil(
                   Math.min(9, selectedIndexIds.length + (selectedIndexIds.length < 9 ? 1 : 0)) / 3
                 )}
               </strong>{' '}
-              页展示
+              {t('market.indices.pagesAfter')}
             </span>
             <Button variant="filled" onClick={() => setEditIndicesOpen(false)}>
-              完成
+              {t('market.indices.done')}
             </Button>
           </div>
         </div>
