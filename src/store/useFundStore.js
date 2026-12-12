@@ -6,15 +6,15 @@
 
 import { create } from 'zustand';
 
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 export const DEFAULT_GROUPS = ['重点观察', '科技成长', '红利稳健'];
 
 function loadFromStorage() {
   try {
-    const data = localStorage.getItem('fund-pool');
-    if (!data) {
+    const parsed = loadWithMigration('fund-pool');
+    if (!parsed) {
       return { funds: [], selectedFundCode: null, groups: DEFAULT_GROUPS };
     }
-    const parsed = JSON.parse(data);
     return {
       funds: Array.isArray(parsed.funds) ? parsed.funds : [],
       selectedFundCode: parsed.selectedFundCode || null,
@@ -32,11 +32,13 @@ function saveToStorage(state) {
   try {
     localStorage.setItem(
       'fund-pool',
-      JSON.stringify({
-        funds: state.funds,
-        selectedFundCode: state.selectedFundCode,
-        groups: state.groups,
-      })
+      JSON.stringify(
+        withSchemaVersion({
+          funds: state.funds,
+          selectedFundCode: state.selectedFundCode,
+          groups: state.groups,
+        })
+      )
     );
   } catch (e) {
     console.warn('Failed to save to localStorage:', e);

@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { ALERT_THRESHOLDS } from '../data/mockData';
 import { syncMobileStatusBar } from '../utils/mobileInit';
 import { clampHapticIntensity, normalizeHapticEngine, syncHapticsConfig } from '../utils/haptics';
+import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
 import {
   AI_PROVIDERS,
   detectProviderFromUrl,
@@ -299,9 +300,9 @@ function normalizeSettings(raw = {}) {
 
 function loadSettings() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return getDefaultSettings();
-    const parsed = normalizeSettings(JSON.parse(raw));
+    const migrated = loadWithMigration(STORAGE_KEY);
+    if (!migrated) return getDefaultSettings();
+    const parsed = normalizeSettings(migrated);
     if (!localStorage.getItem(PERF_V28_KEY)) {
       localStorage.setItem(PERF_V28_KEY, '1');
       if (parsed.glassRefraction) {
@@ -319,7 +320,8 @@ function saveSettings(state) {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({
+      JSON.stringify(
+        withSchemaVersion({
         themeMode: state.themeMode,
         glassRefraction: state.glassRefraction,
         glassIntensity: state.glassIntensity,
@@ -349,7 +351,8 @@ function saveSettings(state) {
         fundThresholds: state.fundThresholds || {},
         reminderEnabled: state.reminderEnabled,
         reminderTime: state.reminderTime,
-      })
+        })
+      )
     );
   } catch (err) {
     console.warn('[useSettingsStore] 保存配置失败:', err);
