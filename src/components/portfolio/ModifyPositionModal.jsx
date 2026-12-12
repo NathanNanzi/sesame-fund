@@ -23,13 +23,14 @@ import useFundStore from '../../store/useFundStore';
 import useTradeStore from '../../store/useTradeStore';
 import { calcAvgHoldingDays, calcSellFee } from '../../utils/tradeEngine';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
+import { t, useI18n } from '../../i18n';
 
 const QUICK_BUY_AMOUNTS = [500, 1000, 2000, 5000, 10000];
 const QUICK_SELL_RATIOS = [
   { label: '1/4', ratio: 0.25 },
   { label: '1/3', ratio: 0.3333 },
   { label: '1/2', ratio: 0.5 },
-  { label: '全部', ratio: 1 },
+  { label: t('portfolio.account.allShort'), ratio: 1 },
 ];
 
 export default function ModifyPositionModal({
@@ -42,6 +43,8 @@ export default function ModifyPositionModal({
   onNotify,
   onLedgerChanged,
 }) {
+  // 订阅语言变化：切换语言时本弹窗文案即时刷新
+  useI18n();
   const accounts = useAccountStore((s) => s.accounts);
   const funds = useFundStore((s) => s.funds);
   const addFund = useFundStore((s) => s.addFund);
@@ -56,7 +59,7 @@ export default function ModifyPositionModal({
 
   const targetAccountId = accountId === 'all' ? 'alipay' : accountId || 'alipay';
   const accountName = useMemo(
-    () => accounts.find((a) => a.id === targetAccountId)?.name || '支付宝',
+    () => accounts.find((a) => a.id === targetAccountId)?.name || t('pa.alipay'),
     [accounts, targetAccountId]
   );
 
@@ -92,7 +95,7 @@ export default function ModifyPositionModal({
   const [actionAmount, setActionAmount] = useState('');
   const [actionShares, setActionShares] = useState('');
 
-  // 基金转换目标搜索
+  // 基金转换目标{t('mp.search')}
   const [convertQuery, setConvertQuery] = useState('');
   const [convertResults, setConvertResults] = useState([]);
   const [convertTarget, setConvertTarget] = useState(null);
@@ -151,7 +154,7 @@ export default function ModifyPositionModal({
       const amt = parseFloat(amountInput);
       const prof = parseFloat(profitInput) || 0;
       if (!Number.isFinite(amt) || amt <= 0) {
-        onNotify?.('请输入大于 0 的持有金额');
+        onNotify?.(t('mp.invalidAmount'));
         return;
       }
       finalShares = amt / nav;
@@ -161,7 +164,7 @@ export default function ModifyPositionModal({
       const sh = parseFloat(sharesInput);
       const cp = parseFloat(costInput);
       if (!Number.isFinite(sh) || sh <= 0 || !Number.isFinite(cp) || cp <= 0) {
-        onNotify?.('请输入有效的持有份额与持仓成本');
+        onNotify?.(t('mp.invalidShares'));
         return;
       }
       finalShares = sh;
@@ -180,7 +183,7 @@ export default function ModifyPositionModal({
     });
     if (res) {
       setDirty(false);
-      onLedgerChanged?.(`已更新「${fund.name}」持仓校准`, res.undoSnapshot);
+      onLedgerChanged?.(t('mp.calibrated', { name: fund.name }), res.undoSnapshot);
       onClose?.();
     }
   };
@@ -188,7 +191,7 @@ export default function ModifyPositionModal({
   const handleQuickBuySubmit = () => {
     const amt = parseFloat(actionAmount);
     if (!Number.isFinite(amt) || amt < 1) {
-      onNotify?.('请输入有效的加仓金额');
+      onNotify?.(t('mp.invalidAdd'));
       return;
     }
     const snap = createUndoSnapshot();
@@ -198,17 +201,17 @@ export default function ModifyPositionModal({
       amount: amt,
       nav,
       method: 'manual',
-      note: '修改持仓-同步加仓',
+      note: t('mp.noteAdd'),
       accountId: targetAccountId,
     });
-    onLedgerChanged?.(`已同步加仓 ${fund.name} ¥${amt.toFixed(2)}`, snap);
+    onLedgerChanged?.(t('mp.doneAdd', { name: fund.name, amount: amt.toFixed(2) }), snap);
     onClose?.();
   };
 
   const handleQuickSellSubmit = () => {
     const sh = parseFloat(actionShares);
     if (!Number.isFinite(sh) || sh <= 0 || sh > availShares + 0.01) {
-      onNotify?.(`请输入有效减仓份额（可用 ${availShares.toFixed(2)} 份）`);
+      onNotify?.(t('mp.invalidTrim', { shares: availShares.toFixed(2) }));
       return;
     }
     const snap = createUndoSnapshot();
@@ -219,10 +222,10 @@ export default function ModifyPositionModal({
       shares: safeShares,
       nav,
       method: 'manual',
-      note: '修改持仓-同步减仓',
+      note: t('mp.noteTrim'),
       accountId: targetAccountId,
     });
-    onLedgerChanged?.(`已同步减仓 ${fund.name} ${safeShares.toFixed(2)} 份`, snap);
+    onLedgerChanged?.(t('mp.doneTrim', { name: fund.name, shares: safeShares.toFixed(2) }), snap);
     onClose?.();
   };
 
@@ -270,12 +273,12 @@ export default function ModifyPositionModal({
 
   const handleConfirmConvert = () => {
     if (!convertTarget?.code) {
-      onNotify?.('请先选择转入目标基金');
+      onNotify?.(t('mp.noTarget'));
       return;
     }
     const sh = parseFloat(actionShares);
     if (!Number.isFinite(sh) || sh <= 0 || sh > availShares + 0.01) {
-      onNotify?.(`请输入有效转出份额（可用 ${availShares.toFixed(2)} 份）`);
+      onNotify?.(t('mp.invalidConvert', { shares: availShares.toFixed(2) }));
       return;
     }
     const safeShares = Math.min(availShares, sh);
@@ -292,7 +295,7 @@ export default function ModifyPositionModal({
     });
     if (res) {
       onLedgerChanged?.(
-        `已转换 ${safeShares.toFixed(2)} 份至「${convertTarget.name}」`,
+        t('mp.doneConvert', { shares: safeShares.toFixed(2), name: convertTarget.name }),
         res.undoSnapshot
       );
       onClose?.();
@@ -309,7 +312,7 @@ export default function ModifyPositionModal({
       onOpenChange={(next) => {
         if (!next) onClose?.();
       }}
-      title={`${accountName} · 修改持仓`}
+      title={t('mp.title', { account: accountName })}
       closeButton
       snapPoints={[0.92]}
       fadeFromIndex={0}
@@ -319,7 +322,7 @@ export default function ModifyPositionModal({
         {/* 顶部轻提示条 */}
         <div className="modpos-notice-bar">
           <Info size={13} strokeWidth={2.2} />
-          <span>修改仅为本地模拟记账同步，并非真实交易，请确保已在原平台操作</span>
+          <span>{t('mp.disclaimer')}</span>
         </div>
 
         {/* 基金身份条 + 金额/份额模式切换 */}
@@ -330,7 +333,10 @@ export default function ModifyPositionModal({
               <span className="modpos-fund-code num-tabular">{fund.code}</span>
             </div>
             <div className="modpos-fund-nav num-tabular">
-              最新净值 {fund.navDate ? `(${fund.navDate.slice(5)})` : ''}：{nav.toFixed(4)}
+              {t('mp.navLine', {
+                  date: fund.navDate ? `(${fund.navDate.slice(5)})` : '',
+                  nav: nav.toFixed(4),
+                })}
               <span className={(fund.dailyChange || 0) >= 0 ? 'text-rise' : 'text-fall'}>
                 {' '}
                 {(fund.dailyChange || 0) >= 0 ? '+' : ''}
@@ -345,7 +351,7 @@ export default function ModifyPositionModal({
             onClick={handleToggleMode}
           >
             <ArrowLeftRight size={13} strokeWidth={2.2} />
-            <span>{inputMode === 'amount' ? '切份额' : '切金额'}</span>
+            <span>{inputMode === 'amount' ? t('mp.switchToShares') : t('mp.switchToAmount')}</span>
           </button>
         </div>
 
@@ -354,7 +360,7 @@ export default function ModifyPositionModal({
           {inputMode === 'amount' ? (
             <>
               <label className="modpos-row">
-                <span className="modpos-row-label">持有金额</span>
+                <span className="modpos-row-label">{t('mp.field.amount')}</span>
                 <div className="modpos-row-field">
                   <span className="modpos-unit">¥</span>
                   <input
@@ -372,7 +378,7 @@ export default function ModifyPositionModal({
               </label>
 
               <label className="modpos-row">
-                <span className="modpos-row-label">持有收益</span>
+                <span className="modpos-row-label">{t('portfolio.meta.totalPnl')}</span>
                 <div className="modpos-row-field">
                   <span className="modpos-unit">¥</span>
                   <input
@@ -384,7 +390,7 @@ export default function ModifyPositionModal({
                       setProfitInput(e.target.value);
                       setDirty(true);
                     }}
-                    placeholder="正负均可"
+                    {...{ placeholder: t('mp.placeholder.amount') }}
                   />
                 </div>
               </label>
@@ -392,7 +398,7 @@ export default function ModifyPositionModal({
           ) : (
             <>
               <label className="modpos-row">
-                <span className="modpos-row-label">持有份额</span>
+                <span className="modpos-row-label">{t('panel.shares')}</span>
                 <div className="modpos-row-field">
                   <input
                     type="number"
@@ -405,12 +411,12 @@ export default function ModifyPositionModal({
                     }}
                     placeholder="0.00"
                   />
-                  <span className="modpos-unit">份</span>
+                  <span className="modpos-unit">{t('mp.unit.share')}</span>
                 </div>
               </label>
 
               <label className="modpos-row">
-                <span className="modpos-row-label">持仓成本</span>
+                <span className="modpos-row-label">{t('mp.field.cost')}</span>
                 <div className="modpos-row-field">
                   <input
                     type="number"
@@ -431,7 +437,7 @@ export default function ModifyPositionModal({
 
           <div className="modpos-row modpos-row-days">
             <label className="modpos-days-main">
-              <span className="modpos-row-label">持有天数</span>
+              <span className="modpos-row-label">{t('trade.holdingDays')}</span>
               <div className="modpos-row-field">
                 <input
                   type="number"
@@ -444,7 +450,7 @@ export default function ModifyPositionModal({
                     setDirty(true);
                   }}
                 />
-                <span className="modpos-unit">天</span>
+                <span className="modpos-unit">{t('mp.unit.day')}</span>
               </div>
             </label>
             <div className="modpos-days-hint">
@@ -452,12 +458,12 @@ export default function ModifyPositionModal({
                 {underSevenDays ? (
                   <>
                     <ShieldAlert size={11} />
-                    <span>未满7天 · 1.5%赎回费</span>
+                    <span>{t('mp.warn.short')}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 size={11} />
-                    <span>满7天 · 免惩罚费</span>
+                    <span>{t('mp.warn.ok')}</span>
                   </>
                 )}
               </span>
@@ -471,7 +477,7 @@ export default function ModifyPositionModal({
             className="modpos-save-btn spring-press"
             onClick={handleSaveCalibration}
           >
-            保存持仓校准
+            {t('mp.saveCalibration')}
           </button>
         )}
 
@@ -486,7 +492,7 @@ export default function ModifyPositionModal({
             }}
           >
             <PlusCircle size={17} strokeWidth={2.1} />
-            <span>同步加仓</span>
+            <span>{t('mp.tab.add')}</span>
           </button>
 
           <button
@@ -498,7 +504,7 @@ export default function ModifyPositionModal({
             }}
           >
             <MinusCircle size={17} strokeWidth={2.1} />
-            <span>同步减仓</span>
+            <span>{t('mp.tab.trim')}</span>
           </button>
 
           <button
@@ -510,7 +516,7 @@ export default function ModifyPositionModal({
             }}
           >
             <CalendarClock size={17} strokeWidth={2.1} />
-            <span>同步定投</span>
+            <span>{t('mp.tab.dca')}</span>
           </button>
 
           <button
@@ -522,14 +528,14 @@ export default function ModifyPositionModal({
             }}
           >
             <Repeat2 size={17} strokeWidth={2.1} />
-            <span>同步转换</span>
+            <span>{t('mp.tab.convert')}</span>
           </button>
         </div>
 
         {/* 内联展开面板：同步加仓 */}
         {activeAction === 'buy' && (
           <div className="modpos-inline-panel">
-            <div className="modpos-inline-title">同步加仓金额（按净值 {nav.toFixed(4)} 折算）</div>
+            <div className="modpos-inline-title">{t('mp.addTitle', { nav: nav.toFixed(4) })}</div>
             <div className="trade-input-wrapper">
               <span className="trade-currency">¥</span>
               <input
@@ -538,7 +544,7 @@ export default function ModifyPositionModal({
                 className="trade-input trade-input-bare num-tabular"
                 value={actionAmount}
                 onChange={(e) => setActionAmount(e.target.value)}
-                placeholder="输入加仓金额"
+                {...{ placeholder: t('mp.placeholder.addAmount') }}
               />
             </div>
             <div className="quick-amounts">
@@ -558,7 +564,7 @@ export default function ModifyPositionModal({
               className="trade-submit-btn btn-buy"
               onClick={handleQuickBuySubmit}
             >
-              确认同步加仓
+              {t('mp.confirmAdd')}
             </button>
           </div>
         )}
@@ -567,7 +573,7 @@ export default function ModifyPositionModal({
         {activeAction === 'sell' && (
           <div className="modpos-inline-panel">
             <div className="modpos-inline-title num-tabular">
-              同步减仓份额（可用 {availShares.toFixed(2)} 份）
+              {t('mp.trimTitle', { shares: availShares.toFixed(2) })}
             </div>
             <div className="trade-input-wrapper">
               <input
@@ -576,9 +582,9 @@ export default function ModifyPositionModal({
                 className="trade-input trade-input-bare num-tabular"
                 value={actionShares}
                 onChange={(e) => setActionShares(e.target.value)}
-                placeholder="输入卖出份额"
+                {...{ placeholder: t('mp.placeholder.trimShares') }}
               />
-              <span className="input-suffix">份</span>
+              <span className="input-suffix">{t('mp.unit.share')}</span>
             </div>
             <div className="quick-amounts">
               {QUICK_SELL_RATIOS.map((r) => (
@@ -593,9 +599,9 @@ export default function ModifyPositionModal({
             </div>
             {sellPreview && (
               <div className="modpos-preview-strip num-tabular">
-                <span>预估到账 ¥{sellPreview.netAmount.toFixed(2)}</span>
+                <span>{t('mp.estArrival', { amount: sellPreview.netAmount.toFixed(2) })}</span>
                 <span className={sellPreview.feeRate >= 0.015 ? 'text-rise' : ''}>
-                  赎回费 ¥{sellPreview.fee.toFixed(2)} ({(sellPreview.feeRate * 100).toFixed(2)}%)
+                  {t('mp.redeemFee', { fee: sellPreview.fee.toFixed(2), rate: (sellPreview.feeRate * 100).toFixed(2) })}
                 </span>
               </div>
             )}
@@ -604,7 +610,7 @@ export default function ModifyPositionModal({
               className="trade-submit-btn btn-sell"
               onClick={handleQuickSellSubmit}
             >
-              确认同步减仓
+              {t('mp.confirmTrim')}
             </button>
           </div>
         )}
@@ -612,7 +618,7 @@ export default function ModifyPositionModal({
         {/* 内联展开面板：同步转换（原子转出旧基 + 净值转入新基） */}
         {activeAction === 'convert' && (
           <div className="modpos-inline-panel">
-            <div className="modpos-inline-title">选择转入目标基金（净到账自动买入目标基）</div>
+            <div className="modpos-inline-title">{t('mp.convertTitle')}</div>
             <div className="modpos-search-row">
               <div className="trade-input-wrapper" style={{ flex: 1 }}>
                 <Search size={14} className="model-search-icon" />
@@ -622,7 +628,7 @@ export default function ModifyPositionModal({
                   value={convertQuery}
                   onChange={(e) => setConvertQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchConvertTarget()}
-                  placeholder="输入目标基金代码或简称"
+                  {...{ placeholder: t('mp.searchPlaceholder') }}
                 />
               </div>
               <button
@@ -631,7 +637,7 @@ export default function ModifyPositionModal({
                 onClick={handleSearchConvertTarget}
                 disabled={searchingConvert}
               >
-                {searchingConvert ? '...' : '搜索'}
+                {searchingConvert ? '...' : t('mp.search')}
               </button>
             </div>
 
@@ -653,8 +659,8 @@ export default function ModifyPositionModal({
 
             {convertTarget && (
               <div className="modpos-target-pill">
-                <span>转入：{convertTarget.name} ({convertTarget.code})</span>
-                <span className="num-tabular">净值 {(convertTarget.nav || 1).toFixed(4)}</span>
+                <span>{t('mp.convertTarget', { name: convertTarget.name, code: convertTarget.code })}</span>
+                <span className="num-tabular">{t('mp.convertNav', { nav: (convertTarget.nav || 1).toFixed(4) })}</span>
               </div>
             )}
 
@@ -665,9 +671,9 @@ export default function ModifyPositionModal({
                 className="trade-input trade-input-bare num-tabular"
                 value={actionShares}
                 onChange={(e) => setActionShares(e.target.value)}
-                placeholder={`转出份额（可用 ${availShares.toFixed(2)}）`}
+                placeholder={t('mp.outShares', { shares: availShares.toFixed(2) })}
               />
-              <span className="input-suffix">份</span>
+              <span className="input-suffix">{t('mp.unit.share')}</span>
             </div>
             <div className="quick-amounts">
               {QUICK_SELL_RATIOS.map((r) => (
@@ -686,7 +692,7 @@ export default function ModifyPositionModal({
               disabled={!convertTarget || !(parseFloat(actionShares) > 0)}
               onClick={handleConfirmConvert}
             >
-              确认同步转换
+              {t('mp.confirmConvert')}
             </button>
           </div>
         )}
@@ -701,7 +707,7 @@ export default function ModifyPositionModal({
           }}
         >
           <ImagePlus size={16} strokeWidth={2.2} />
-          <span>截图批量同步加减仓</span>
+          <span>{t('mp.screenshot')}</span>
         </button>
       </div>
     </Sheet>

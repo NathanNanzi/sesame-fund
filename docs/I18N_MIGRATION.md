@@ -166,11 +166,13 @@ locale.zh-CN                  语言名
 | `src/components/portfolio/HistoricalPnlModal.jsx` | 历史收益补录（日/月/年，含截图识别入口） |
 | `src/components/portfolio/DCAConfigModal.jsx` | 定投 / 定时减仓配置 |
 | `src/components/portfolio/AccountManageSheet.jsx` | 账户管理（新增、改名、换色、删除、实盘/模拟标注） |
+| `src/components/portfolio/BatchTradeModal.jsx` | 批量加减仓 / 截图识单同步 |
+| `src/components/portfolio/ModifyPositionModal.jsx` | 持仓校准（金额/份额双模式、加仓/减仓/定投/转换） |
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/components/portfolio/` 剩余 3 个弹窗：`ImportPositionModal`(71)、`ModifyPositionModal`(52)、`BatchTradeModal`(44)
+2. `src/components/portfolio/ImportPositionModal.jsx`（约 71 处，持仓导入，最后一个）
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
