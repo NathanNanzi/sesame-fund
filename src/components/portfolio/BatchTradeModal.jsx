@@ -25,10 +25,11 @@ import { buildTradeSyncFingerprint, formatDate } from '../../utils/tradeEngine';
 import { crossCheckTradeRecord } from '../../utils/aiResponseParser';
 import { recognizeTradeRecordsImage, isLLMConfigured } from '../../services/aiService';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
+import { t, useI18n } from '../../i18n';
 
 const TOP_MODES = [
-  { value: 'ocr', label: '截图调仓' },
-  { value: 'manual', label: '手动批量' },
+  { value: 'ocr', labelKey: 'batch.tab.screenshot' },
+  { value: 'manual', labelKey: 'batch.tab.manual' },
 ];
 
 export default function BatchTradeModal({
@@ -40,6 +41,8 @@ export default function BatchTradeModal({
   onOpenSettings,
   onCompleted,
 }) {
+  // 订阅语言变化：切换语言时本弹窗文案即时刷新
+  useI18n();
   const funds = useFundStore((s) => s.funds);
   const addFund = useFundStore((s) => s.addFund);
 
@@ -130,19 +133,19 @@ export default function BatchTradeModal({
     if (!file) return;
 
     if (!isLLMConfigured()) {
-      setOcrStatus('请先在「设置 → AI 模型服务」配置支持识图的 API Key');
+      setOcrStatus(t('batch.error.noKey'));
       return;
     }
 
     setOcrLoading(true);
-    setOcrStatus('正在高清切片并识别加减仓流水...');
+    setOcrStatus(t('batch.ocr.running'));
     try {
       const { previewUrl, tiles } = await prepareOcrImageTiles(file);
       setOcrPreview(previewUrl);
 
       const res = await recognizeTradeRecordsImage(tiles);
       if (!res.ok || !res.items?.length) {
-        setOcrStatus(res.message || '未识别到交易流水，请确保截图中包含基金名称与金额/份额');
+        setOcrStatus(res.message || t('batch.ocr.empty'));
         setOcrRows([]);
         return;
       }
@@ -181,12 +184,12 @@ export default function BatchTradeModal({
       const warnCount = enriched.filter((r) => r.hasWarning).length;
       setOcrRows(enriched);
       setOcrStatus(
-        `${res.message}${dupCount > 0 ? ` · 自动跳过 ${dupCount} 笔已同步重复记录` : ''}${
-          warnCount > 0 ? ` · ${warnCount} 笔建议核对数字` : ''
+        `${res.message}${dupCount > 0 ? t('batch.ocr.skippedDup', { count: dupCount }) : ''}${
+          warnCount > 0 ? t('batch.ocr.warn', { count: warnCount }) : ''
         }`
       );
     } catch (err) {
-      setOcrStatus(`识图失败：${err.message}`);
+      setOcrStatus(t('batch.ocr.failed', { message: err.message }));
     } finally {
       setOcrLoading(false);
     }
@@ -230,14 +233,14 @@ export default function BatchTradeModal({
         nav: r.nav,
         fee: r.fee,
         date: r.date,
-        note: r.note || '截图加减仓同步',
+        note: r.note || t('batch.title.screenshot'),
       })),
       targetAccountId
     );
     const msg =
       result.skippedCount > 0
-        ? `已同步 ${result.addedCount} 笔加减仓流水（自动去重跳过 ${result.skippedCount} 笔）`
-        : `已成功同步 ${result.addedCount} 笔加减仓流水`;
+        ? t('batch.doneWithDup', { count: result.addedCount, skipped: result.skippedCount })
+        : t('batch.done', { count: result.addedCount });
     onCompleted?.(msg, result.undoSnapshot);
     onClose?.();
   };
@@ -292,7 +295,11 @@ export default function BatchTradeModal({
 
     setSubmitting(false);
     onCompleted?.(
-      `已完成 ${successCount} 只基金批量${mode === 'buy' ? '加仓' : '减仓'}（共 ¥${formatMoney(totalAmount)}）`,
+      t('batch.doneBatchTotal', {
+        count: successCount,
+        side: mode === 'buy' ? t('batch.side.add') : t('batch.side.trim'),
+        total: formatMoney(totalAmount),
+      }),
       undoSnapshot
     );
     onClose?.();
@@ -304,7 +311,7 @@ export default function BatchTradeModal({
       onOpenChange={(next) => {
         if (!next) onClose?.();
       }}
-      title="批量加减仓同步"
+      {...{ title: t('batch.title.manual') }}
       closeButton
       snapPoints={[0.92]}
       fadeFromIndex={0}
@@ -313,7 +320,7 @@ export default function BatchTradeModal({
       <div className="glisse-sheet-inner" data-glisse-refraction="off" data-lg-no-drag="">
         <div className="apple-sheet-segment-wrap">
           <SegmentedControl
-            aria-label="同步方式"
+            {...{ 'aria-label': t('batch.mode') }}
             size="sm"
             fullWidth
             value={topTab}
@@ -335,13 +342,18 @@ export default function BatchTradeModal({
             <div className="ocr-upload-card">
               {ocrPreview ? (
                 <div className="ocr-preview-strip">
-                  <img src={ocrPreview} alt="交易截图预览" className="ocr-thumb" />
+                  <img src={ocrPreview} {...{ alt: t('batch.ocr.preview') }} className="ocr-thumb" />
                   <div className="ocr-preview-meta">
                     <span className="ocr-preview-title">
-                      {ocrLoading ? 'AI 识别流水中...' : `已提取 ${ocrRows.length} 笔 · 选中 ${selectedOcrRows.length} 笔`}
+                      {ocrLoading
+                        ? t('batch.ocr.running')
+                        : t('batch.ocr.status', {
+                            total: ocrRows.length,
+                            picked: selectedOcrRows.length,
+                          })}
                     </span>
                     <span className="ocr-preview-sub">
-                      自动校验「金额 ≈ 份额 × 净值」并按指纹去重防重复记账
+                      {t('batch.ocr.autoCheck')}
                     </span>
                   </div>
                   <button
@@ -350,7 +362,7 @@ export default function BatchTradeModal({
                     onClick={() => fileInputRef.current?.click()}
                     disabled={ocrLoading}
                   >
-                    重选
+                    {t('batch.ocr.reselect')}
                   </button>
                 </div>
               ) : (
@@ -361,9 +373,9 @@ export default function BatchTradeModal({
                   disabled={ocrLoading}
                 >
                   {ocrLoading ? <Loader2 size={22} className="apple-spin" /> : <Camera size={22} />}
-                  <span className="ocr-drop-title">上传支付宝 / 天天基金加减仓截图</span>
+                  <span className="ocr-drop-title">{t('batch.ocr.dropTitle')}</span>
                   <span className="ocr-drop-sub">
-                    支持交易记录列表、单笔买入/卖出/定投/转换详情，长图自动分段高清识别
+                    {t('batch.ocr.dropDesc')}
                   </span>
                 </button>
               )}
@@ -375,7 +387,7 @@ export default function BatchTradeModal({
                   onClick={onOpenSettings}
                 >
                   <Settings2 size={13} />
-                  <span>未配置识图模型 Key，点此前往设置</span>
+                  <span>{t('batch.ocr.noKeyHint')}</span>
                 </button>
               )}
             </div>
@@ -388,7 +400,7 @@ export default function BatchTradeModal({
                 className="trade-submit-btn btn-buy"
                 onClick={handleConfirmOcrSync}
               >
-                确认一键同步选中流水（{selectedOcrRows.length} 笔）
+                {t('batch.ocr.confirmSync', { count: selectedOcrRows.length })}
               </button>
             )}
 
@@ -406,7 +418,7 @@ export default function BatchTradeModal({
                           checked={row.selected}
                           onChange={(e) => updateOcrRow(row.rowKey, { selected: e.target.checked })}
                         />
-                        <span className="ocr-row-title">{row.name || '未识别基金名'}</span>
+                        <span className="ocr-row-title">{row.name || t('batch.ocr.noFundName')}</span>
                       </label>
 
                       <button
@@ -416,14 +428,18 @@ export default function BatchTradeModal({
                           updateOcrRow(row.rowKey, { type: row.type === 'sell' ? 'buy' : 'sell' })
                         }
                       >
-                        {row.type === 'sell' ? '减仓' : row.isDca ? '定投' : '加仓'}
+                        {row.type === 'sell'
+                          ? t('batch.direction.trim')
+                          : row.isDca
+                            ? t('batch.direction.invest')
+                            : t('batch.direction.add')}
                       </button>
                     </div>
 
                     {row.isDuplicate && (
                       <div className="ocr-dup-badge">
                         <CheckCircle2 size={12} />
-                        <span>账本已存在相同流水，已自动取消勾选防重复入账</span>
+                        <span>{t('batch.ocr.dupNote')}</span>
                       </div>
                     )}
 
@@ -436,17 +452,17 @@ export default function BatchTradeModal({
 
                     <div className="ocr-row-inputs">
                       <label className="ocr-field-cell">
-                        <span className="ocr-field-label">基金代码</span>
+                        <span className="ocr-field-label">{t('batch.field.code')}</span>
                         <input
                           type="text"
                           className="settings-input num-tabular"
                           value={row.code}
                           onChange={(e) => updateOcrRow(row.rowKey, { code: e.target.value.trim() })}
-                          placeholder="6位代码"
+                          {...{ placeholder: t('batch.field.codePlaceholder') }}
                         />
                       </label>
                       <label className="ocr-field-cell">
-                        <span className="ocr-field-label">金额 (元)</span>
+                        <span className="ocr-field-label">{t('batch.field.amount')}</span>
                         <input
                           type="number"
                           inputMode="decimal"
@@ -458,7 +474,7 @@ export default function BatchTradeModal({
                         />
                       </label>
                       <label className="ocr-field-cell">
-                        <span className="ocr-field-label">日期</span>
+                        <span className="ocr-field-label">{t('batch.field.date')}</span>
                         <input
                           type="date"
                           className="settings-input num-tabular"
@@ -476,21 +492,21 @@ export default function BatchTradeModal({
           <>
             <div className="apple-sheet-segment-wrap" style={{ marginTop: 4 }}>
               <SegmentedControl
-                aria-label="手动批量方向"
+                {...{ 'aria-label': t('batch.manual.direction') }}
                 size="sm"
                 fullWidth
                 value={mode}
                 onChange={setMode}
                 options={[
-                  { value: 'buy', label: '批量加仓' },
-                  { value: 'sell', label: '批量减仓' },
+                  { value: 'buy', label: t('batch.manual.add') },
+                  { value: 'sell', label: t('batch.manual.trim') },
                 ]}
               />
             </div>
 
             {holdings.length === 0 ? (
               <div className="apple-empty-inline">
-                当前账户暂无持仓基金，可切换上方「截图调仓」直接导入交易流水
+                {t('batch.manual.noHoldings')}
               </div>
             ) : (
               <div className="batch-trade-list">
@@ -499,7 +515,7 @@ export default function BatchTradeModal({
                     <div className="batch-trade-meta">
                       <span className="batch-trade-name">{row.name}</span>
                       <span className="batch-trade-sub tabular-nums">
-                        {row.code} · 持仓 ¥{formatMoney(row.currentValue)} ·{' '}
+                        {t('batch.manual.rowInfo', { code: row.code, value: formatMoney(row.currentValue) })}{' '}
                         <span className={row.displayChangePercent >= 0 ? 'text-rise' : 'text-fall'}>
                           {row.displayChangePercent >= 0 ? '+' : ''}
                           {row.displayChangePercent.toFixed(2)}%
@@ -514,7 +530,7 @@ export default function BatchTradeModal({
                           type="number"
                           inputMode="decimal"
                           className="tabular-nums"
-                          placeholder={mode === 'buy' ? '加仓金额' : '减仓金额'}
+                          placeholder={mode === 'buy' ? t('batch.manual.amountAdd') : t('batch.manual.amountTrim')}
                           value={amounts[row.code] || ''}
                           onChange={(e) =>
                             setAmounts((prev) => ({ ...prev, [row.code]: e.target.value }))
@@ -536,10 +552,10 @@ export default function BatchTradeModal({
                           : [
                               { label: '1/3', ratio: 0.333 },
                               { label: '1/2', ratio: 0.5 },
-                              { label: '全卖', ratio: 1 },
+                              { label: t('batch.manual.sellAll'), ratio: 1 },
                             ].map((opt) => (
                               <button
-                                key={opt.label}
+                                key={t(opt.labelKey)}
                                 type="button"
                                 onClick={() =>
                                   handleQuickFill(
@@ -560,7 +576,7 @@ export default function BatchTradeModal({
 
             <div className="batch-trade-footer">
               <div className="batch-summary tabular-nums">
-                已填 <strong>{filledEntries.length}</strong> 只 · 合计{' '}
+                {t('batch.manual.filled', { count: filledEntries.length })}{' '}
                 <strong>¥{formatMoney(totalAmount)}</strong>
               </div>
               <Button
@@ -571,7 +587,11 @@ export default function BatchTradeModal({
               >
                 {mode === 'buy' ? <ArrowUpCircle size={15} /> : <ArrowDownCircle size={15} />}
                 <span>
-                  {submitting ? '提交中...' : mode === 'buy' ? '确认批量加仓' : '确认批量减仓'}
+                  {submitting
+                ? t('batch.submitting')
+                : mode === 'buy'
+                  ? t('batch.confirmAdd')
+                  : t('batch.confirmTrim')}
                 </span>
               </Button>
             </div>

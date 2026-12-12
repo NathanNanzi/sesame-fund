@@ -25,7 +25,6 @@
     "src/components/market/GlobalTickerBar.jsx": 2,
     "src/components/market/IndexDetailPage.jsx": 38,
     "src/components/market/SectorDetailPage.jsx": 40,
-    "src/components/portfolio/BatchTradeModal.jsx": 44,
     "src/components/portfolio/ImportPositionModal.jsx": 71,
     "src/components/portfolio/ModifyPositionModal.jsx": 52,
     "src/components/settings/AccountsSettingsPanel.jsx": 48,
