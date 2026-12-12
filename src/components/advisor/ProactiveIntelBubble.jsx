@@ -20,6 +20,7 @@ import {
 import { resolveIntelOfficialLinks } from '../../utils/intelSourceLinks';
 import { openExternalUrl } from '../../utils/externalLink';
 import { hapticLight, hapticSelection } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 function formatShortTime(raw) {
   if (!raw) return '';
@@ -33,6 +34,8 @@ export default function ProactiveIntelBubble({
   onDeepDive,
   onOpenFund,
 }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const [showRaw, setShowRaw] = useState(false);
 
   const officialLinks = useMemo(() => resolveIntelOfficialLinks(intel), [intel]);
@@ -97,21 +100,21 @@ export default function ProactiveIntelBubble({
       {showRaw && (
         <div className="intel-raw-box">
           <div className="intel-raw-line">
-            <strong>一手摘录：</strong>
+            <strong>{t('pi.excerpt')}</strong>
             <span>{intel.rawSnippet || intel.title}</span>
           </div>
           {intel.pricedIn?.detail && (
             <div className="intel-raw-line num-tabular">
-              <strong>盘面快照：</strong>
+              <strong>{t('pi.snapshot')}</strong>
               <span>{intel.pricedIn.detail}</span>
             </div>
           )}
           {intel.matchedStocks?.length > 0 && (
             <div className="intel-raw-line num-tabular">
-              <strong>穿透重仓股：</strong>
+              <strong>{t('pi.holdings')}</strong>
               <span>
                 {intel.matchedStocks
-                  .map((s) => `${s.name}(隐含${s.totalEffectivePct}%)`)
+                  .map((s) => t('pi.stockLine', { name: s.name, percent: s.totalEffectivePct }))
                   .join('、')}
               </span>
             </div>
@@ -127,7 +130,7 @@ export default function ProactiveIntelBubble({
                   onClick={(e) => handleOpenOfficial(e, sourceUrl)}
                 >
                   <ExternalLink size={12} strokeWidth={2.2} />
-                  <span>前往{domainLabel || '官方'}原文</span>
+                  <span>{t('pi.goSource', { name: domainLabel || t('pi.official') })}</span>
                 </a>
               )}
               {pdfUrl && (
@@ -139,7 +142,7 @@ export default function ProactiveIntelBubble({
                   onClick={(e) => handleOpenOfficial(e, pdfUrl)}
                 >
                   <FileText size={12} strokeWidth={2.1} />
-                  <span>公告 PDF</span>
+                  <span>{t('pi.pdf')}</span>
                 </a>
               )}
             </div>
@@ -158,7 +161,7 @@ export default function ProactiveIntelBubble({
           }}
         >
           <MessageSquarePlus size={12} strokeWidth={2.2} />
-          <span>围绕此条深聊</span>
+          <span>{t('pi.deepDive')}</span>
         </button>
 
         {topFund && onOpenFund && (
@@ -171,7 +174,7 @@ export default function ProactiveIntelBubble({
             }}
           >
             <ExternalLink size={12} />
-            <span>看基金</span>
+            <span>{t('pi.viewFund')}</span>
           </button>
         )}
 
@@ -183,7 +186,7 @@ export default function ProactiveIntelBubble({
             setShowRaw((v) => !v);
           }}
         >
-          <span>{showRaw ? '收起溯源' : '看一手原文'}</span>
+          <span>{showRaw ? t('pi.collapseSource') : t('pi.viewSource')}</span>
           {showRaw ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
         </button>
       </div>
@@ -191,7 +194,7 @@ export default function ProactiveIntelBubble({
       {intel.usedLlm && (
         <div className="intel-llm-foot">
           <Sparkles size={10} />
-          <span>已按「{intel.personaName}」人设 AI 精简解读</span>
+          <span>{t('pi.personaNote', { persona: intel.personaName })}</span>
         </div>
       )}
     </div>

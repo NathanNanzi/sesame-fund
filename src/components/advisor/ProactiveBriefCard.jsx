@@ -18,6 +18,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { hapticLight, hapticSelection } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 const CATEGORY_ICONS = {
   quant_signal: Activity,
@@ -37,6 +38,8 @@ export default function ProactiveBriefCard({
   onSnooze,
   onMuteCategory,
 }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const [confirmMute, setConfirmMute] = useState(false);
 
   if (!insight) return null;
@@ -47,7 +50,7 @@ export default function ProactiveBriefCard({
   return (
     <section
       className={`proactive-brief-card tone-${tone} ${compact ? 'is-compact' : ''}`}
-      aria-label="智囊主动建议"
+      {...{ 'aria-label': t('pb.title') }}
     >
       <div className="proactive-brief-top">
         <span className={`proactive-eyebrow tone-${tone}`}>
@@ -67,13 +70,13 @@ export default function ProactiveBriefCard({
                 }}
               >
                 <BellOff size={11} />
-                <span>关闭此类</span>
+                <span>{t('pb.muteCategory')}</span>
               </button>
               <button
                 type="button"
                 className="proactive-icon-btn"
                 onClick={() => setConfirmMute(false)}
-                aria-label="取消"
+                {...{ 'aria-label': t('pb.cancel') }}
               >
                 <X size={13} />
               </button>
@@ -84,16 +87,16 @@ export default function ProactiveBriefCard({
                 type="button"
                 className="proactive-snooze-link"
                 onClick={() => setConfirmMute(true)}
-                title="不再提醒此类事件"
+                {...{ title: t('pb.muteEvent') }}
               >
-                静默
+                {t('pb.silent')}
               </button>
               <button
                 type="button"
                 className="proactive-icon-btn"
                 onClick={() => onSnooze?.(insight.key)}
-                aria-label="稍后提醒"
-                title="24小时内不再提示"
+                {...{ 'aria-label': t('pb.snooze') }}
+                {...{ title: t('pb.snooze24') }}
               >
                 <X size={14} />
               </button>
@@ -117,7 +120,7 @@ export default function ProactiveBriefCard({
             }}
           >
             <Check size={13} strokeWidth={2.5} />
-            <span>标为实盘</span>
+            <span>{t('pb.markReal')}</span>
           </button>
           <button
             type="button"
@@ -127,7 +130,7 @@ export default function ProactiveBriefCard({
               onSetAccountRole(insight.accountId, 'sim', insight.accountName);
             }}
           >
-            <span>标为模拟</span>
+            <span>{t('pb.markSim')}</span>
           </button>
           {insight.primaryAction && (
             <button
@@ -138,7 +141,7 @@ export default function ProactiveBriefCard({
                 onAction?.(insight.primaryAction, insight);
               }}
             >
-              <span>问智囊</span>
+              <span>{t('pb.ask')}</span>
               <ArrowUpRight size={12} />
             </button>
           )}

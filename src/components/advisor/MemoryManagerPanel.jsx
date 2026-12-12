@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import useSesameStore, { MEMORY_CATEGORIES } from '../../store/useSesameStore';
 import { hapticSelection, hapticSuccess, hapticWarning } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 const LONG_TEXT_CHAR_THRESHOLD = 68;
 
@@ -31,6 +32,8 @@ export function isLongMemoryText(text = '') {
 }
 
 export default function MemoryManagerPanel({ onNotify, compact = false }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const memories = useSesameStore((s) => s.memories);
   const addMemory = useSesameStore((s) => s.addMemory);
   const updateMemory = useSesameStore((s) => s.updateMemory);
@@ -61,7 +64,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
     addMemory({ content: clean, category: newCategory, source: 'user' });
     hapticSuccess();
     setNewContent('');
-    onNotify?.('已存入芝麻长期记忆');
+    onNotify?.(t('mm.saved'));
   };
 
   const startEdit = (m) => {
@@ -77,7 +80,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
     if (ok) {
       hapticSuccess();
       setEditingId(null);
-      onNotify?.('已更新该条长期记忆');
+      onNotify?.(t('mm.updated'));
     }
   };
 
@@ -95,7 +98,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
           className="memory-mgr-textarea"
           value={newContent}
           onChange={(e) => setNewContent(e.target.value)}
-          placeholder="新增长期记忆（支持长文本，如投资框架、仓位上限、止盈纪律）..."
+          {...{ placeholder: t('mm.placeholder') }}
           maxLength={2000}
         />
         <div className="memory-mgr-add-foot">
@@ -120,7 +123,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
             disabled={!newContent.trim()}
           >
             <Plus size={14} strokeWidth={2.4} />
-            <span>记住</span>
+            <span>{t('mm.remember')}</span>
           </button>
         </div>
       </form>
@@ -135,15 +138,15 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
               className="memory-mgr-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`搜索 ${memories.length} 条记忆...`}
-              aria-label="搜索长期记忆"
+              placeholder={t('mm.searchPlaceholder', { count: memories.length })}
+              {...{ 'aria-label': t('mm.searchAria') }}
             />
             {searchQuery && (
               <button
                 type="button"
                 className="memory-mgr-clear-btn"
                 onClick={() => setSearchQuery('')}
-                aria-label="清空搜索"
+                {...{ 'aria-label': t('mm.clearSearch') }}
               >
                 <X size={12} />
               </button>
@@ -158,7 +161,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                 setFilterCat('all');
               }}
             >
-              全部 ({memories.length})
+              {t('mm.all', { count: memories.length })}
             </button>
             {MEMORY_CATEGORIES.map((cat) => {
               const cnt = memories.filter((m) => m.category === cat.id).length;
@@ -184,8 +187,8 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
       {filteredMemories.length === 0 ? (
         <div className="memory-mgr-empty">
           {memories.length === 0
-            ? '暂无长期记忆。可在上方录入，或在聊天里直接告诉芝麻「记住我……」。'
-            : '当前筛选条件下没有匹配的记忆。'}
+            ? t('mm.empty')
+            : t('mm.emptyFiltered')}
         </div>
       ) : (
         <div className="memory-mgr-list">
@@ -194,9 +197,13 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
             const isLong = isLongMemoryText(m.content);
             const isExpanded = Boolean(expandedMap[m.id]);
             const catLabel =
-              MEMORY_CATEGORIES.find((c) => c.id === m.category)?.label || '投资偏好';
+              MEMORY_CATEGORIES.find((c) => c.id === m.category)?.label || t('mm.source.investPref');
             const sourceLabel =
-              m.source === 'skill' ? 'Skill导入' : m.source === 'agent' ? '芝麻记住' : '手动添加';
+              m.source === 'skill'
+                ? t('mm.source.skillImport')
+                : m.source === 'agent'
+                  ? t('mm.source.sesame')
+                  : t('mm.source.manual');
 
             return (
               <div key={m.id} className={`memory-card ${isExpanded ? 'is-expanded' : ''}`}>
@@ -228,7 +235,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                         onClick={() => setEditingId(null)}
                       >
                         <X size={12} />
-                        <span>取消</span>
+                        <span>{t('mm.cancel')}</span>
                       </button>
                       <button
                         type="button"
@@ -237,7 +244,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                         onClick={saveEdit}
                       >
                         <Check size={12} />
-                        <span>保存修改</span>
+                        <span>{t('mm.saveEdit')}</span>
                       </button>
                     </div>
                   </div>
@@ -249,13 +256,13 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                         <span>{catLabel}</span>
                       </span>
                       <span className="memory-card-source">
-                        {sourceLabel} · {(m.content || '').length} 字
+                        {t('mm.chars', { source: sourceLabel, count: (m.content || '').length })}
                       </span>
                       <div className="memory-card-ops">
                         <button
                           type="button"
                           className="memory-icon-btn"
-                          aria-label="编辑记忆"
+                          {...{ 'aria-label': t('mm.editAria') }}
                           onClick={() => startEdit(m)}
                         >
                           <Pencil size={13} />
@@ -263,15 +270,15 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                         <button
                           type="button"
                           className="memory-icon-btn is-danger"
-                          aria-label="删除记忆"
+                          {...{ 'aria-label': t('mm.deleteAria') }}
                           onClick={() => {
                             hapticWarning();
                             const deletedSnapshot = { ...m };
                             removeMemory(m.id);
-                            toast('已移除 1 条长期记忆', {
+                            toast(t('mm.removed'), {
                               duration: 4200,
                               action: {
-                                label: '撤销',
+                                label: t('mm.undo'),
                                 onClick: () => {
                                   hapticSuccess();
                                   addMemory({
@@ -279,7 +286,7 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                                     category: deletedSnapshot.category,
                                     source: deletedSnapshot.source,
                                   });
-                                  onNotify?.('已撤销删除，记忆已恢复');
+                                  onNotify?.(t('mm.restored'));
                                 },
                               },
                             });
@@ -305,12 +312,12 @@ export default function MemoryManagerPanel({ onNotify, compact = false }) {
                         {isExpanded ? (
                           <>
                             <ChevronUp size={12} />
-                            <span>收起全文</span>
+                            <span>{t('mm.collapse')}</span>
                           </>
                         ) : (
                           <>
                             <ChevronDown size={12} />
-                            <span>展开全文</span>
+                            <span>{t('mm.expand')}</span>
                           </>
                         )}
                       </button>

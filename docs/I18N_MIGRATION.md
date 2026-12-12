@@ -169,13 +169,19 @@ locale.zh-CN                  语言名
 | `src/components/portfolio/BatchTradeModal.jsx` | 批量加减仓 / 截图识单同步 |
 | `src/components/portfolio/ModifyPositionModal.jsx` | 持仓校准（金额/份额双模式、加仓/减仓/定投/转换） |
 | `src/components/portfolio/ImportPositionModal.jsx` | 持仓导入（快捷录入 / 截图识别 / 反算预览 / 批量确认） |
+| `src/components/advisor/ProactiveIntelBubble.jsx` | 情报气泡（摘录、快照、穿透重仓、溯源） |
+| `src/components/advisor/ProactiveBriefCard.jsx` | 主动建议卡（静默、稍后提醒、标注账户） |
+| `src/components/advisor/SesameAvatar.jsx` | 芝麻形象与状态 |
+| `src/components/advisor/ActionProposalCard.jsx` | 动作提案卡（执行 / 撤销 / 详情） |
+| `src/components/advisor/MemoryManagerPanel.jsx` | 长期记忆库（新增、搜索、编辑、删除、撤销） |
+| `src/components/advisor/SkillProposalCard.jsx` | Skill 提案卡（评级、落库位置、一键回滚） |
 
 > **持仓域（`src/components/portfolio/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. 已无持仓域待迁移文件 —— 下一个建议从 `src/components/advisor/*`（芝麻对话域，体量最大）开始
+2. `src/components/advisor/` 剩余：`AdvisorView`(177)、`SesameHubModal`(160)、`QuantBacktestCard`(35)、`StrategyLibraryPanel`(32)、`ProactiveFrequencyControl`(29)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
