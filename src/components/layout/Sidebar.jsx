@@ -5,9 +5,12 @@
 
 import { useState, useCallback } from 'react';
 import useFundStore from '../../store/useFundStore';
+import { t, useI18n } from '../../i18n';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
 
 export default function Sidebar({ mobileOpen = false, onMobileClose }) {
+  // 订阅语言变化：切换语言时本组件文案即时刷新
+  useI18n();
   const { funds, selectedFundCode, addFund, removeFund, selectFund } = useFundStore();
   const [searchCode, setSearchCode] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -23,7 +26,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
       const results = await searchFund(searchCode.trim());
       setSearchResults(results);
     } catch (err) {
-      console.error('搜索失败:', err);
+      console.error(t('sb.searchFailed'), err);
       setSearchResults([]);
     }
     setIsSearching(false);
@@ -64,7 +67,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
         <button
           className="sidebar-toggle desktop-only-btn"
           onClick={() => setCollapsed(false)}
-          title="展开侧边栏"
+          title={t('sb.expand')}
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
             <path d="M7 4L13 10L7 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -103,12 +106,12 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
               <rect x="1" y="11" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
               <rect x="11" y="11" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
             </svg>
-            我的基金池
+            {t('sb.poolTitle')}
           </h2>
           <button
             className="sidebar-toggle desktop-only-btn"
             onClick={() => setCollapsed(true)}
-            title="折叠侧边栏"
+            title={t('sb.collapse')}
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
               <path d="M13 4L7 10L13 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -118,7 +121,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
             type="button"
             className="sidebar-mobile-close"
             onClick={onMobileClose}
-            aria-label="关闭基金池"
+            aria-label={t('sb.close')}
           >
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
               <path d="M5 5L13 13M13 5L5 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -136,14 +139,14 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
             <input
               type="text"
               className="search-input"
-              placeholder="输入基金代码/名称，如 022364"
+              {...{ placeholder: t('sb.searchPlaceholder') }}
               value={searchCode}
               onChange={(e) => setSearchCode(e.target.value)}
               onKeyDown={handleKeyDown}
               maxLength={30}
             />
             <button className="search-btn" onClick={handleSearch} disabled={isSearching}>
-              {isSearching ? '...' : '搜索'}
+              {isSearching ? '...' : t('mp.search')}
             </button>
           </div>
 
@@ -151,7 +154,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
           {showResults && (
             <div className="search-results">
               {searchResults.length === 0 && !isSearching ? (
-                <div className="search-empty">未找到相关基金</div>
+                <div className="search-empty">{t('sb.noMatch')}</div>
               ) : (
                 searchResults.map((result) => {
                   const isAdded = funds.some((f) => f.code === result.code);
@@ -166,7 +169,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
                         onClick={() => !isAdded && handleAdd(result.code)}
                         disabled={isAdded}
                       >
-                        {isAdded ? '已添加' : '+ 添加'}
+                        {isAdded ? t('sb.added') : t('sb.add')}
                       </button>
                     </div>
                   );
@@ -176,7 +179,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
                 className="search-close-btn"
                 onClick={() => setShowResults(false)}
               >
-                收起
+                {t('sb.collapseShort')}
               </button>
             </div>
           )}
@@ -190,8 +193,8 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
                 <rect x="8" y="8" width="32" height="32" rx="8" stroke="currentColor" strokeWidth="2" />
                 <path d="M20 24H28M24 20V28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               </svg>
-              <p>暂无基金</p>
-              <p className="text-xs opacity-50">搜索并添加基金到你的关注池</p>
+              <p>{t('sb.empty')}</p>
+              <p className="text-xs opacity-50">{t('sb.emptyHint')}</p>
             </div>
           ) : (
             funds.map((fund) => (
@@ -205,7 +208,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
                   <button
                     className="fund-remove-btn"
                     onClick={(e) => handleRemove(e, fund.code)}
-                    title="移除基金"
+                    {...{ title: t('sb.remove') }}
                   >
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                       <path d="M4 4L10 10M10 4L4 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -230,10 +233,12 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
         {/* 底部统计 */}
         {funds.length > 0 && (
           <div className="sidebar-footer">
-            <span>共 {funds.length} 只基金</span>
+            <span>{t('sb.total', { count: funds.length })}</span>
             <span className="text-xs opacity-60">
-              {funds.filter((f) => f.dailyChange >= 0).length} 涨 /{' '}
-              {funds.filter((f) => f.dailyChange < 0).length} 跌
+              {t('sb.breadth', {
+                up: funds.filter((f) => f.dailyChange >= 0).length,
+                down: funds.filter((f) => f.dailyChange < 0).length,
+              })}
             </span>
           </div>
         )}

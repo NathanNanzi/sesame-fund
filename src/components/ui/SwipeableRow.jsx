@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, memo } from 'react';
+import { t } from '../../i18n';
 import { Trash2 } from 'lucide-react';
 import { hapticDetent, hapticWarning } from '../../utils/haptics';
 
@@ -47,8 +48,8 @@ function getActionWidthTransition() {
 
 const SwipeableRow = memo(function SwipeableRow({
   itemKey,
-  deleteLabel = '删除',
-  deleteAriaLabel = '删除',
+  deleteLabel = t('portfolio.delete'),
+  deleteAriaLabel = t('portfolio.delete'),
   isOpen = false,
   hasAnyOpen = false,
   onOpenChange,

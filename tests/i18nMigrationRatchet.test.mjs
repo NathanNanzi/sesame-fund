@@ -193,5 +193,9 @@ test('i18n 棘轮 5：基线文件必须存在且带说明，避免被误删后�
   assert.ok(fs.existsSync(BASELINE_PATH), '缺少 tests/fixtures/i18n-cjk-baseline.json');
   const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
   assert.ok(typeof baseline.note === 'string' && baseline.note.length > 10, '基线必须写明用途');
-  assert.ok(baseline.counts && Object.keys(baseline.counts).length > 0, '基线不能为空');
+  assert.ok(baseline.counts && typeof baseline.counts === 'object', '基线必须带 counts 对象');
+  // 空基线是合法且理想的终态（全站已清零）；非空时每个值必须为正整数
+  for (const [file, count] of Object.entries(baseline.counts)) {
+    assert.ok(Number.isInteger(count) && count > 0, `${file} 的基线值必须是正整数`);
+  }
 });

@@ -7,10 +7,13 @@ import { useState, useEffect } from 'react';
 import { Switch } from 'glisse';
 import { ShieldCheck, RotateCcw } from 'lucide-react';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
 import { resolveFundThreshold } from '../../services/proactiveAgentEngine';
 import { hapticSelection, hapticSuccess } from '../../utils/haptics';
 
 export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
+  // 订阅语言变化：切换语言时本组件文案即时刷新
+  useI18n();
   const settings = useSettingsStore();
   const setFundThreshold = useSettingsStore((s) => s.setFundThreshold);
   const removeFundThreshold = useSettingsStore((s) => s.removeFundThreshold);
@@ -35,7 +38,7 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
       stopLoss: -slAbs,
     });
     hapticSuccess();
-    onNotify?.(`已保存「${fundName || fundCode}」独立止盈 +${tp}% / 止跌 -${slAbs}%`);
+    onNotify?.(t('ft.saved', { name: fundName || fundCode, tp, sl: slAbs }));
   };
 
   return (
@@ -43,13 +46,13 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
       <div className="fund-threshold-head">
         <div className="fund-threshold-title-row">
           <ShieldCheck size={15} />
-          <span>单基独立止盈 / 止跌纪律</span>
+          <span>{t('ft.title')}</span>
           <span className={`fund-threshold-badge ${resolved.isCustom ? 'is-custom' : ''}`}>
-            {resolved.isCustom ? '独立配置' : '沿用全局'}
+            {resolved.isCustom ? t('ft.independent') : t('ft.followGlobal')}
           </span>
         </div>
         <Switch
-          aria-label={`开启 ${fundName || fundCode} 独立止盈止跌提醒`}
+          {...{ 'aria-label': t('ft.toggleAria', { name: fundName || fundCode }) }}
           checked={resolved.enabled}
           onCheckedChange={(checked) => {
             hapticSelection();
@@ -60,8 +63,8 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
             });
             onNotify?.(
               checked
-                ? `已开启「${fundName || fundCode}」止盈止跌提醒`
-                : `已单独关闭「${fundName || fundCode}」止盈止跌提醒，不影响其他基金`
+                ? t('ft.enabled', { name: fundName || fundCode })
+                : t('ft.disabled', { name: fundName || fundCode })
             );
           }}
         />
@@ -71,7 +74,7 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
         <>
           <div className="fund-threshold-grid">
             <label className="fund-threshold-field">
-              <span>止盈目标（+%）</span>
+              <span>{t('ft.tpTarget')}</span>
               <input
                 type="number"
                 min={1}
@@ -82,7 +85,7 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
               />
             </label>
             <label className="fund-threshold-field">
-              <span>止跌预警（-%）</span>
+              <span>{t('ft.slWarn')}</span>
               <input
                 type="number"
                 min={1}
@@ -101,11 +104,11 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
                 onClick={() => {
                   hapticSelection();
                   removeFundThreshold(fundCode);
-                  onNotify?.('已恢复沿用全局默认止盈止跌');
+                  onNotify?.(t('ft.restored'));
                 }}
               >
                 <RotateCcw size={12} />
-                <span>恢复全局默认</span>
+                <span>{t('ft.restoreGlobal')}</span>
               </button>
             )}
             <button
@@ -113,13 +116,13 @@ export default function FundThresholdCard({ fundCode, fundName, onNotify }) {
               className="fund-threshold-btn is-primary spring-press"
               onClick={handleSave}
             >
-              保存本基阈值
+              {t('ft.save')}
             </button>
           </div>
         </>
       ) : (
         <div className="fund-threshold-off-hint">
-          已单独关闭本基金的止盈/止跌提醒，其他持有基金不受影响。
+          {t('ft.disabledNote')}
         </div>
       )}
     </section>

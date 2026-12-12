@@ -156,5 +156,11 @@ test('开源不变量 5：src/ 无竞品词残留，AI 提示词与策略面板�
   );
 
   const strategyPanel = readText('src/components/strategy/StrategyPanel.jsx');
-  assert.ok(strategyPanel.includes('不构成任何投资建议'), 'StrategyPanel 必须展示非投顾免责提示');
+  // 免责文案已进词典：断言 key 被使用 + 词典中文仍是原意
+  assert.ok(strategyPanel.includes("t('sp.disclaimer')"), 'StrategyPanel 必须展示非投顾免责提示');
+  const zhDictForSp = readText('src/i18n/messages/zh-CN.js');
+  assert.ok(
+    zhDictForSp.includes('不构成任何投资建议'),
+    '词典里的免责文案必须保留非投顾表述'
+  );
 });

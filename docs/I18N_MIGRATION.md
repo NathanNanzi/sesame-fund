@@ -190,6 +190,14 @@ locale.zh-CN                  语言名
 | `src/components/market/IndexDetailPage.jsx` | 指数详情（走势、OHLC、成分股排行、上一个/下一个） |
 | `src/components/watchlist/WatchlistView.jsx` | 自选页（搜索、分组、增删、排序） |
 | `src/components/chart/FundChart.jsx` | 基金图表（七种周期、净值/对比双模式、估算对齐） |
+| `src/components/strategy/StrategyPanel.jsx` | 策略面板（诊断、风控参考、止盈止损提醒） |
+| `src/components/layout/Sidebar.jsx` | 侧边基金池（搜索、添加、移除、涨跌统计） |
+| `src/components/detail/FundThresholdCard.jsx` | 单基独立止盈 / 止跌阈值 |
+| `src/components/detail/FundDetailHeader.jsx` | 基金详情头（净值、涨跌、成本、收益率） |
+| `src/components/chart/CommunityDanmakuOverlay.jsx` | 基友弹幕开关与来源标注 |
+| `src/components/detail/QuantSignalPanel.jsx`、`market/GlobalTickerBar.jsx`、`ui/SwipeableRow.jsx`、`ui/SegmentedControl.jsx`、`App.jsx` | 收尾零头 |
+
+> **全站界面文案已 100% 迁移完成**：棘轮基线为空，`src/components/**/*.jsx` 与 `src/App.jsx` 里没有任何硬编码中文。任何新增中文都会被 CI 直接判为回归。
 
 > **设置域（`src/components/settings/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -200,7 +208,7 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `strategy/StrategyPanel.jsx`(37)、`layout/Sidebar.jsx`(17)、`detail/FundThresholdCard.jsx`(13)、`chart/CommunityDanmakuOverlay.jsx`(8)、`detail/FundDetailHeader.jsx`(8)、`App.jsx`(8)，其余 4 个各 1–2
+2. 无 —— 全站已清零。后续只需在新增界面时按本文档走 `t()` 流程（CI 会强制）
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 

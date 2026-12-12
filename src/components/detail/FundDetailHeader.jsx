@@ -4,8 +4,11 @@
  */
 
 import useTradeStore from '../../store/useTradeStore';
+import { t, useI18n } from '../../i18n';
 
 export default function FundDetailHeader({ fund, onOpenMenu }) {
+  // 订阅语言变化
+  useI18n();
   const getPosition = useTradeStore((s) => s.getPosition);
   // 订阅 transactions 变化以触发重渲染
   const transactions = useTradeStore((s) => s.transactions);
@@ -18,15 +21,15 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
             <rect x="8" y="12" width="48" height="40" rx="8" stroke="currentColor" strokeWidth="2" />
             <path d="M16 36L24 28L32 32L40 20L48 28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <p className="empty-title">请从基金池选择或搜索一只基金</p>
-          <p className="empty-desc">手机端可点击左上角菜单打开基金池</p>
+          <p className="empty-title">{t('fh.emptyTitle')}</p>
+          <p className="empty-desc">{t('fh.emptyDesc')}</p>
           {onOpenMenu && (
             <button
               type="button"
               className="empty-open-pool-btn"
               onClick={onOpenMenu}
             >
-              打开基金池
+              {t('fh.openPool')}
             </button>
           )}
         </div>
@@ -45,7 +48,7 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
       {/* 基金标识 */}
       <div className="detail-header-left">
         <div className="detail-fund-badge">
-          <span className="detail-fund-type">{fund.type || '混合型'}</span>
+          <span className="detail-fund-type">{fund.type || t('fh.mixed')}</span>
         </div>
         <div>
           <h2 className="detail-fund-name">{fund.name}</h2>
@@ -57,7 +60,7 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
       <div className="detail-header-metrics">
         {/* 最新净值 */}
         <div className="metric-card">
-          <span className="metric-label">最新净值</span>
+          <span className="metric-label">{t('nav.latest')}</span>
           <span className={`metric-value ${fund.dailyChange >= 0 ? 'text-rise' : 'text-fall'}`}>
             {fund.nav.toFixed(4)}
           </span>
@@ -65,7 +68,7 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
 
         {/* 今日涨跌 */}
         <div className="metric-card">
-          <span className="metric-label">今日涨跌</span>
+          <span className="metric-label">{t('fh.dayChange')}</span>
           <span className={`metric-value metric-change ${fund.dailyChange >= 0 ? 'text-rise' : 'text-fall'}`}>
             {fund.dailyChange >= 0 ? '+' : ''}
             {fund.dailyChange.toFixed(2)}%
@@ -77,7 +80,7 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
 
         {/* 持仓成本 - 自动从交易记录计算 */}
         <div className="metric-card">
-          <span className="metric-label">持仓成本</span>
+          <span className="metric-label">{t('fc.costLine')}</span>
           <span className="metric-value text-accent">
             {hasPosition ? costPrice.toFixed(4) : '--'}
           </span>
@@ -85,7 +88,7 @@ export default function FundDetailHeader({ fund, onOpenMenu }) {
 
         {/* 收益率 */}
         <div className="metric-card">
-          <span className="metric-label">持仓收益率</span>
+          <span className="metric-label">{t('fh.returnRate')}</span>
           {hasPosition ? (
             <span className={`metric-value metric-profit ${profitRate >= 0 ? 'text-rise' : 'text-fall'}`}>
               {profitRate >= 0 ? '+' : ''}

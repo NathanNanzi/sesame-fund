@@ -414,7 +414,7 @@ export default function App() {
           .materializeDueScheduledOrders(latestFundsObj);
         if (createdPending.length > 0) {
           notifyPendingScheduledOrders(createdPending);
-          showToast(`有 ${createdPending.length} 笔定时加减仓已生成待复核账单`);
+          showToast(t('app.pendingCreated', { count: createdPending.length }));
         }
 
         // 零 Token 静默扫描持仓量化策略实时信号，并在打扰预算内推送高优本地通知
@@ -481,10 +481,10 @@ export default function App() {
         }
 
         if (!silent) {
-          showToast('已更新最新净值与盘中估值');
+          showToast(t('app.navUpdated'));
         }
       } catch (err) {
-        console.warn('[App] 刷新估值失败:', err);
+        console.warn('[App] refresh estimates failed:', err);
       }
       setIsRefreshing(false);
     },
@@ -626,7 +626,7 @@ export default function App() {
         return 'exit';
       }
       lastBackPressRef.current = now;
-      showToast('再按一次退出芝麻养基');
+      showToast(t('app.exitConfirm'));
       return 'handled';
     });
 
@@ -799,7 +799,7 @@ export default function App() {
   const handleImported = useCallback(
     (msg) => {
       hapticSuccess();
-      showToast(msg || '持仓已录入');
+      showToast(msg || t('app.positionSaved'));
       refreshAllMarketData(true, true);
     },
     [refreshAllMarketData, showToast]
@@ -812,11 +812,11 @@ export default function App() {
           toast(msg, {
             duration: 4200,
             action: {
-              label: '撤销',
+              label: t('app.undo'),
               onClick: () => {
                 hapticSuccess();
                 useTradeStore.getState().restoreUndoSnapshot(undoSnapshot);
-                toast('已撤销并恢复原账本状态', { duration: 2200 });
+                toast(t('app.undone'), { duration: 2200 });
               },
             },
           });
@@ -868,7 +868,7 @@ export default function App() {
       if (!cmd || !cmd.target) return;
       if (cmd.target === 'switch_account' && cmd.accountId) {
         useAccountStore.getState().selectAccount(cmd.accountId);
-        showToast(`已切换账户至「${cmd.accountName || cmd.accountId}」`);
+        showToast(t('app.accountSwitched', { name: cmd.accountName || cmd.accountId }));
       } else if (cmd.target === 'switch_tab' && cmd.tab) {
         handleChangeTab(cmd.tab);
       } else if (cmd.target === 'open_profit_analysis') {

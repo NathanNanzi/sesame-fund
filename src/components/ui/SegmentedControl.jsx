@@ -5,6 +5,7 @@
  */
 
 import { hapticSelection } from '../../utils/haptics';
+import { t } from '../../i18n';
 
 export default function SegmentedControl({
   options = [],
@@ -14,7 +15,7 @@ export default function SegmentedControl({
   fullWidth = false,
   className = '',
   style,
-  'aria-label': ariaLabel = '分段切换',
+  'aria-label': ariaLabel = t('seg.aria'),
   layoutId: _layoutId,
 }) {
   const count = Math.max(1, options.length);
