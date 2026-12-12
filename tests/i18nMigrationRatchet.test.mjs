@@ -157,6 +157,7 @@ test('i18n 棘轮 3：两个已完整迁移的文件必须保持 0 残留', () =
     'src/components/advisor/ProactiveFrequencyControl.jsx',
     'src/components/advisor/QuantBacktestCard.jsx',
     'src/components/advisor/StrategyLibraryPanel.jsx',
+    'src/components/advisor/SesameHubModal.jsx',
   ];
   for (const rel of fullyMigrated) {
     const actual = countVisibleChinese(fs.readFileSync(path.join(ROOT, rel), 'utf8'));

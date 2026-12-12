@@ -247,11 +247,20 @@ test('不变量 4：输入框移除悬浮快捷胶囊与录音按钮、改为≥
   assert.match(cssSrc, /\.advisor-mic-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s);
   // 4) 情报卡片支持展开全文/收起 + 原文外链打开
   assert.ok(hubSrc.includes('expandedIntelIds'));
-  assert.ok(hubSrc.includes('展开全文'));
-  assert.ok(hubSrc.includes('收起全文'));
+  // 文案已走 i18n：校验 key 被使用，且中英词典都补齐了对应词条
+  assert.ok(hubSrc.includes("t('hub.expandFull')"));
+  assert.ok(hubSrc.includes("t('hub.collapseFull')"));
+  const zhHubDict = fs.readFileSync(path.join(process.cwd(), 'src/i18n/messages/zh-CN.js'), 'utf8');
+  const enHubDict = fs.readFileSync(path.join(process.cwd(), 'src/i18n/messages/en-US.js'), 'utf8');
+  assert.match(zhHubDict, /'hub\.expandFull':\s*'展开全文'/);
+  assert.match(zhHubDict, /'hub\.collapseFull':\s*'收起全文'/);
+  assert.match(enHubDict, /'hub\.expandFull':/);
+  assert.match(enHubDict, /'hub\.collapseFull':/);
   assert.ok(hubSrc.includes('resolveIntelOfficialLinks'));
   assert.ok(hubSrc.includes('openExternalUrl'));
-  assert.ok(hubSrc.includes('查看原文'));
+  assert.ok(hubSrc.includes("t('hub.viewSource')"));
+  assert.match(zhHubDict, /'hub\.viewSource':\s*'查看原文'/);
+  assert.match(enHubDict, /'hub\.viewSource':/);
   assert.ok(cssSrc.includes('.sesame-hub-v56-intel-summary.is-expanded'));
 });
 
