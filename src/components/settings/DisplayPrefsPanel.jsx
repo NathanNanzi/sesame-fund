@@ -9,6 +9,7 @@ import SegmentedControl from '../ui/SegmentedControl';
 import useSettingsStore, { DEFAULT_INDEX_IDS } from '../../store/useSettingsStore';
 import { CORE_INDICES } from '../../services/marketDataService';
 import { DANMAKU_DENSITY_PRESETS, getDanmakuDensityPreset } from '../../utils/danmakuPulse';
+import { SUPPORTED_LOCALES, setLocale, useI18n } from '../../i18n';
 import { hapticSelection, hapticError } from '../../utils/haptics';
 
 const DANMAKU_DENSITY_OPTIONS = [
@@ -54,6 +55,8 @@ export default function DisplayPrefsPanel({ onNotify }) {
   };
 
   const activeDanmakuPreset = getDanmakuDensityPreset(settings.danmakuDensity);
+  const { t, locale } = useI18n();
+  const localeOptions = SUPPORTED_LOCALES.map((code) => ({ value: code, label: t(`locale.${code}`) }));
 
   return (
     <div key="settings-display" className="settings-sub-stack cal-pane-motion">
@@ -104,6 +107,25 @@ export default function DisplayPrefsPanel({ onNotify }) {
             options={DANMAKU_DENSITY_OPTIONS}
           />
         </div>
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card-head">
+          <span className="settings-card-title">{t('locale.switch')}</span>
+          <span className="settings-card-meta">{t(`locale.${locale}`)}</span>
+        </div>
+        <SegmentedControl
+          layoutId="settings-locale"
+          size="sm"
+          fullWidth
+          value={locale}
+          onChange={(val) => {
+            hapticSelection();
+            setLocale(val);
+            onNotify?.(`语言已切换为 ${t(`locale.${val}`)}`);
+          }}
+          options={localeOptions}
+        />
       </section>
 
       <section className="settings-card">
