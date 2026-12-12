@@ -3,7 +3,7 @@
  * 由「持有」页点击「今日盈亏 >」推入，提供 7 大维度深度归因分析：
  *   1. 5 档周期切换（当日 / 本周 / 本月 / 今年 / 全部）+ 账户切换 + 隐私掩码
  *   2. 组合收益走势 vs 基准指数（上证 / 沪深300 / 创业板 / 科创50）双线交互图 + 超额 Alpha
- *   3. 全市场公募基金真实分位表现条（基于全市场公募净值涨跌分布，零虚假用户排名）
+ *   3. 全市场{t('pa.publicFunds')}真实分位表现条（基于全市场公募净值涨跌分布，零虚假用户排名）
  *   4. 盈亏日历（日 / 月 / 年 + 金额 ↔ 收益率双模切换 + 同期上证指数对比）
  *   5. 本期盈亏明细排行（盈利 TOP5 / 亏损 TOP5 切换 + 比例进度条 + 展开全部）
  *   6. 持仓分布三维度环形图（按基金 / 按板块赛道 / 按资产类型，完整金额不缩略）
@@ -28,6 +28,7 @@ import GlassSurface from '../ui/GlassSurface';
 import ProgressiveBlur from '../ui/ProgressiveBlur';
 import SegmentedControl from '../ui/SegmentedControl';
 import LiteChart from '../ui/LiteChart';
+import { getLocale, t, useI18n } from '../../i18n';
 import RollingNumber from '../ui/RollingNumber';
 import useAccountStore from '../../store/useAccountStore';
 import useFundStore from '../../store/useFundStore';
@@ -63,21 +64,63 @@ import {
   computeAllocationDistributions,
 } from '../../utils/profitAnalysisCore';
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+const WEEKDAY_KEYS = [
+  'pa.wd.mon',
+  'pa.wd.tue',
+  'pa.wd.wed',
+  'pa.wd.thu',
+  'pa.wd.fri',
+  'pa.wd.sat',
+  'pa.wd.sun',
+];
 const CAL_VIEW_OPTIONS = [
-  { value: 'day', label: '日' },
-  { value: 'month', label: '月' },
-  { value: 'year', label: '年' },
+  { value: 'day', labelKey: 'pa.calview.day' },
+  { value: 'month', labelKey: 'pa.calview.month' },
+  { value: 'year', labelKey: 'pa.calview.year' },
 ];
 
 const PERIOD_LABEL_MAP = {
-  day: '当日',
-  week: '本周',
-  month: '本月',
-  ytd: '今年',
-  all: '累计',
+  day: 'pa.period.day',
+  week: 'pa.period.week',
+  month: 'pa.period.month',
+  ytd: 'pa.period.ytd',
+  all: 'pa.period.all',
 };
+
+/** 月份短名：中文「1月」、英文「Jan」，避免写死中文月份表 */
+function monthShortLabel(locale, monthIndex) {
+  try {
+    return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(2020, monthIndex, 1))
+    );
+  } catch {
+    return String(monthIndex + 1);
+  }
+}
+
+/** 年月：中文「2026年12月」、英文「Dec 2026」 */
+function yearMonthLabel(locale, year, monthIndex) {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(year, monthIndex, 1)));
+  } catch {
+    return `${year}/${monthIndex + 1}`;
+  }
+}
+
+/** 年份标签：中文「2026年」、英文「2026」 */
+function yearLabel(locale, year) {
+  try {
+    return new Intl.DateTimeFormat(locale, { year: 'numeric', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(year, 0, 1))
+    );
+  } catch {
+    return String(year);
+  }
+}
 
 function toneOf(num) {
   if (typeof num !== 'number' || !Number.isFinite(num) || Math.abs(num) < 0.0001) return 'flat';
@@ -154,7 +197,7 @@ function DonutDimensionBlock({
                   value: it.value,
                   itemStyle: { color: it.color },
                 }))
-              : [{ name: '暂无', value: 1, itemStyle: { color: isDark ? '#2c2c2e' : '#e5e5ea' } }],
+              : [{ name: t('pa.none'), value: 1, itemStyle: { color: isDark ? '#2c2c2e' : '#e5e5ea' } }],
         },
       ],
     };
@@ -208,7 +251,7 @@ function DonutDimensionBlock({
             className="pa-expand-inline-btn"
             onClick={() => setExpanded((v) => !v)}
           >
-            <span>{expanded ? '收起' : `展开其余 ${hiddenCount} 项`}</span>
+            <span>{expanded ? t('pa.collapse') : t('pa.expandHidden', { count: hiddenCount })}</span>
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         )}
@@ -218,6 +261,8 @@ function DonutDimensionBlock({
 }
 
 function ProfitAnalysisPage({ onBack, onSelectFund }) {
+  // 订阅语言变化：切换语言时本页文案、日期与月份格式同步刷新
+  const { locale } = useI18n();
   const { accounts, selectedAccountId, selectAccount } = useAccountStore();
   const funds = useFundStore((s) => s.funds);
   const estimations = useFundStore((s) => s.estimations);
@@ -270,8 +315,8 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
   );
 
   const activeAccountName = useMemo(() => {
-    if (selectedAccountId === 'all') return '全部账户';
-    return accounts.find((a) => a.id === selectedAccountId)?.name || '默认账户';
+    if (selectedAccountId === 'all') return t('pa.allAccounts');
+    return accounts.find((a) => a.id === selectedAccountId)?.name || t('pa.defaultAccount');
   }, [accounts, selectedAccountId]);
 
   const fundMap = useMemo(() => {
@@ -296,7 +341,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
     for (const meta of heldMetas) {
       const f = fundMap.get(meta.fundCode) || {
         code: meta.fundCode,
-        name: meta.fundName || `基金(${meta.fundCode})`,
+        name: meta.fundName || t('pa.fundFallback', { code: meta.fundCode }),
         nav: 1,
         dailyChange: 0,
         navDate: '',
@@ -308,7 +353,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
           ? latestNav / (1 + f.dailyChange / 100)
           : latestNav;
       const pos = getPosition(meta.fundCode, latestNav, yesterdayNav, null, selectedAccountId);
-      const accountLabels = meta.accounts.map((id) => accountMap.get(id)?.name || '支付宝');
+      const accountLabels = meta.accounts.map((id) => accountMap.get(id)?.name || t('pa.alipay'));
       const row = computeHoldingRow({
         meta,
         fund: f,
@@ -426,7 +471,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
     };
   }, [activeBenchmark, benchIntraMap, benchKlineMap]);
 
-  // 3) 加载全市场公募基金涨跌分布（用于真实分位表现条）
+  // 3) 加载全市场{t('pa.publicFunds')}涨跌分布（用于真实分位表现条）
   useEffect(() => {
     let alive = true;
     fetchMarketFundDistribution(false)
@@ -594,7 +639,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
       },
       series: [
         {
-          name: '我的收益',
+          name: t('pa.myPnl'),
           type: 'line',
           data: portfolioPct,
           showSymbol: false,
@@ -781,9 +826,9 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
 
   const calPeriodTitle =
     calViewMode === 'day'
-      ? `${calYear}年${calMonth + 1}月`
+      ? yearMonthLabel(locale, calYear, calMonth)
       : calViewMode === 'month'
-        ? `${calYear}年`
+        ? yearLabel(locale, calYear)
         : `${calYearEnd - 5}–${calYearEnd}`;
 
   const selectedCalDayInfo = dailySeries.byDate[calSelectedDate] || null;
@@ -809,13 +854,13 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             type="button"
             className="subpage-back-btn spring-press"
             onClick={onBack}
-            aria-label="返回"
+            {...{ 'aria-label': t('pa.back') }}
           >
             <ChevronLeft size={22} strokeWidth={2.3} />
           </button>
 
           <div className="subpage-title-stack">
-            <span className="subpage-title">盈亏分析</span>
+            <span className="subpage-title">{t('pa.title')}</span>
             <span className="subpage-code">{activeAccountName}</span>
           </div>
 
@@ -823,7 +868,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             type="button"
             className="subpage-back-btn spring-press"
             onClick={() => setPrivacyMode((v) => !v)}
-            aria-label={privacyMode ? '显示金额' : '隐藏金额'}
+            aria-label={privacyMode ? t('pa.showAmount') : t('pa.hideAmount')}
           >
             {privacyMode ? <EyeOff size={17} strokeWidth={2} /> : <Eye size={17} strokeWidth={2} />}
           </button>
@@ -833,7 +878,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
       <div className="subpage-scroll-area">
         <div className="subpage-scroll-inner pa-scroll-inner">
           {/* 账户切换条 */}
-          <div className="account-strip" role="tablist" aria-label="盈亏分析账户切换">
+          <div className="account-strip" role="tablist" {...{ 'aria-label': t('pa.ariaAccountSwitch') }}>
             <button
               type="button"
               role="tab"
@@ -841,7 +886,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               className={`account-tab ${selectedAccountId === 'all' ? 'active' : ''}`}
               onClick={() => selectAccount('all')}
             >
-              <span>全部</span>
+              <span>{t('portfolio.account.allShort')}</span>
             </button>
             {accounts.map((acc) => {
               const active = selectedAccountId === acc.id;
@@ -863,7 +908,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
           {/* 1. 苹果编辑式周期盈亏总览卡 */}
           <section className="pa-card pa-hero-card">
             <SegmentedControl
-              aria-label="收益统计周期"
+              {...{ 'aria-label': t('pa.ariaPeriod') }}
               size="sm"
               fullWidth
               value={period}
@@ -877,7 +922,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             <div className="pa-hero-main">
               <div className="pa-hero-left">
                 <span className="pa-hero-k">
-                  {PERIOD_LABEL_MAP[period] || '当日'}收益 (元)
+                  {t('pa.heroReturn', { period: t(PERIOD_LABEL_MAP[period] || 'pa.period.day') })}
                 </span>
                 <div className={`pa-hero-amount num-tabular text-${heroTone}`}>
                   {privacyMode ? (
@@ -896,7 +941,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                   <span
                     className={`pa-alpha-tag num-tabular text-${toneOf(perf.excessReturnPct)}`}
                   >
-                    {perf.excessReturnPct >= 0 ? '跑赢' : '落后'}
+                    {perf.excessReturnPct >= 0 ? t('pa.beat') : t('pa.lag')}
                     {activeBenchmark.name.slice(0, 2)}{' '}
                     {formatSignedPct(perf.excessReturnPct)}
                   </span>
@@ -906,21 +951,21 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
 
             <div className="pa-hero-kpi-strip num-tabular">
               <div className="pa-kpi-cell">
-                <span className="pa-kpi-k">当前总资产</span>
+                <span className="pa-kpi-k">{t('pa.kpi.totalAssets')}</span>
                 <span className="pa-kpi-v">{mask(`¥${formatMoney(summary.totalValue)}`)}</span>
               </div>
               <div className="pa-kpi-cell">
-                <span className="pa-kpi-k">个基盈亏</span>
+                <span className="pa-kpi-k">{t('pa.kpi.fundPnl')}</span>
                 <span className="pa-kpi-v">
-                  <span className="text-rise">{perf.winFunds}赚</span>
+                  <span className="text-rise">{t('pa.kpi.win', { count: perf.winFunds })}</span>
                   <span className="pa-kpi-sep"> · </span>
-                  <span className="text-fall">{perf.lossFunds}亏</span>
+                  <span className="text-fall">{t('pa.kpi.loss', { count: perf.lossFunds })}</span>
                 </span>
               </div>
               <div className="pa-kpi-cell align-right">
-                <span className="pa-kpi-k">统计口径</span>
+                <span className="pa-kpi-k">{t('pa.kpi.basis')}</span>
                 <span className="pa-kpi-v">
-                  {perf.hasEstimated ? '含盘中估算' : '官方净值'}
+                  {perf.hasEstimated ? t('pa.inclEstimate') : t('pa.officialNav')}
                 </span>
               </div>
             </div>
@@ -931,9 +976,9 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             <div className="pa-section-head">
               <div className="pa-section-title-group">
                 <TrendingUp size={15} strokeWidth={2.2} className="pa-section-icon" />
-                <h3 className="pa-section-title">收益走势</h3>
+                <h3 className="pa-section-title">{t('pa.section.trend')}</h3>
               </div>
-              <div className="pa-bench-chips" role="tablist" aria-label="对比基准指数">
+              <div className="pa-bench-chips" role="tablist" {...{ 'aria-label': t('pa.ariaBenchmark') }}>
                 {BENCHMARK_OPTIONS.map((b) => (
                   <button
                     key={b.id}
@@ -943,7 +988,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                     className={`pa-bench-chip ${benchmarkId === b.id ? 'active' : ''}`}
                     onClick={() => setBenchmarkId(b.id)}
                   >
-                    {b.name.replace('指数', '').replace('指', '')}
+                    {b.name.replace(t('pa.index'), '').replace(t('pa.indexShort'), '')}
                   </button>
                 ))}
               </div>
@@ -952,7 +997,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             <div className="pa-curve-legend num-tabular">
               <div className="pa-legend-item">
                 <span className={`pa-legend-dot tone-${toneOf(activeScrub.myVal)}`} />
-                <span className="pa-legend-k">我的收益</span>
+                <span className="pa-legend-k">{t('pa.myPnl')}</span>
                 <span className={`pa-legend-v text-${toneOf(activeScrub.myVal)}`}>
                   {formatSignedPct(activeScrub.myVal)}
                 </span>
@@ -966,7 +1011,8 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               </div>
               {activeScrub.label && (
                 <span className="pa-scrub-time">
-                  {activeScrub.isScrubbing ? activeScrub.label : activeScrub.alpha !== null ? `超额 ${formatSignedPct(activeScrub.alpha)}` : activeScrub.label}
+                  {activeScrub.isScrubbing ? activeScrub.label : activeScrub.alpha !== null
+                      ? t('pa.alpha', { value: formatSignedPct(activeScrub.alpha) }) : activeScrub.label}
                 </span>
               )}
             </div>
@@ -974,7 +1020,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             {loadingHist && period !== 'day' ? (
               <div className="chart-loading" style={{ height: 186 }}>
                 <div className="loading-spinner" />
-                <span>回算历史收益曲线中...</span>
+                <span>{t('pa.rebuilding')}</span>
               </div>
             ) : (
               <LiteChart
@@ -989,25 +1035,25 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             )}
           </section>
 
-          {/* 3. 全市场公募基金真实分位表现条 */}
+          {/* 3. 全市场{t('pa.publicFunds')}真实分位表现条 */}
           {marketPercentile && (
             <section className="pa-card pa-percentile-card">
               <div className="pa-section-head">
                 <div className="pa-section-title-group">
                   <Award size={15} strokeWidth={2.2} className="pa-section-icon" />
-                  <h3 className="pa-section-title">全市场收益分位</h3>
+                  <h3 className="pa-section-title">{t('pa.section.percentile')}</h3>
                 </div>
                 <span className="pa-muted-meta num-tabular">
-                  样本 {marketPercentile.total.toLocaleString('zh-CN')} 只公募
+                  {t('pa.sample', { count: marketPercentile.total.toLocaleString(getLocale()) })}
                 </span>
               </div>
 
               <div className="pa-percentile-headline num-tabular">
-                当日跑赢全市场{' '}
+                {t('pa.beatMarket')}{' '}
                 <strong className={`text-${toneOf(summary.todayRate)}`}>
                   {marketPercentile.percentile.toFixed(2)}%
                 </strong>{' '}
-                公募基金
+                {t('pa.publicFunds')}
               </div>
 
               <div className="pa-breadth-bar-wrap">
@@ -1017,7 +1063,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                     left: `${Math.max(8, Math.min(92, marketPercentile.percentile))}%`,
                   }}
                 >
-                  <span>我</span>
+                  <span>{t('pa.me')}</span>
                 </div>
                 <div className="pa-breadth-track">
                   <div
@@ -1033,10 +1079,10 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
 
               <div className="pa-breadth-foot num-tabular">
                 <span>
-                  下跌基金 <strong className="text-fall">{marketPercentile.fallPct}%</strong>
+                  {t('pa.fallingFunds')} <strong className="text-fall">{marketPercentile.fallPct}%</strong>
                 </span>
                 <span>
-                  上涨基金 <strong className="text-rise">{marketPercentile.risePct}%</strong>
+                  {t('pa.risingFunds')} <strong className="text-rise">{marketPercentile.risePct}%</strong>
                 </span>
               </div>
             </section>
@@ -1045,20 +1091,20 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
           {/* 4. 盈亏日历区块（日/月/年 + 金额 ↔ 收益率切换） */}
           <section className="pa-card pa-cal-card">
             <div className="pa-section-head">
-              <h3 className="pa-section-title">盈亏日历</h3>
+              <h3 className="pa-section-title">{t('pa.section.calendar')}</h3>
               <button
                 type="button"
                 className="pa-metric-toggle-btn spring-press"
                 onClick={() => setCalMetricMode((m) => (m === 'money' ? 'rate' : 'money'))}
               >
                 <ArrowLeftRight size={12} strokeWidth={2.2} />
-                <span>{calMetricMode === 'money' ? '切为收益率' : '切为金额'}</span>
+                <span>{calMetricMode === 'money' ? t('pa.switchToReturn') : t('pa.switchToAmount')}</span>
               </button>
             </div>
 
             <div className="pa-cal-ctrl-row">
               <SegmentedControl
-                aria-label="日历维度"
+                {...{ 'aria-label': t('pa.calendarDimension') }}
                 size="sm"
                 value={calViewMode}
                 onChange={setCalViewMode}
@@ -1070,7 +1116,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                   type="button"
                   className="cal-arrow-btn spring-press"
                   onClick={handleCalPrev}
-                  aria-label="上一期"
+                  {...{ 'aria-label': t('pa.prevPeriod') }}
                 >
                   <ChevronLeft size={15} strokeWidth={2.2} />
                 </button>
@@ -1080,7 +1126,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                   className="cal-arrow-btn spring-press"
                   onClick={handleCalNext}
                   disabled={calViewMode === 'year' && calYearEnd >= thisYear}
-                  aria-label="下一期"
+                  {...{ 'aria-label': t('pa.nextPeriod') }}
                 >
                   <ChevronRight size={15} strokeWidth={2.2} />
                 </button>
@@ -1090,9 +1136,9 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             {calViewMode === 'day' ? (
               <>
                 <div className="calendar-weekdays">
-                  {WEEKDAYS.map((w) => (
-                    <div key={w} className="calendar-weekday">
-                      {w}
+                  {WEEKDAY_KEYS.map((key) => (
+                    <div key={key} className="calendar-weekday">
+                      {t(key)}
                     </div>
                   ))}
                 </div>
@@ -1129,7 +1175,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                       >
                         <span className="day-num num-tabular">
                           {cell.day}
-                          {info?.isEstimated && <span className="day-est-dot">估</span>}
+                          {info?.isEstimated && <span className="day-est-dot">{t('pa.estBadge')}</span>}
                         </span>
                         {info && (
                           <span className={`day-pnl num-tabular pnl-len-${tier}`}>{valText}</span>
@@ -1142,7 +1188,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                 {selectedCalDayInfo && selectedCalDayInfo.items.length > 0 && (
                   <div className="pa-cal-day-strip">
                     <div className="pa-cal-day-head num-tabular">
-                      <span>{calSelectedDate} 当日贡献</span>
+                      <span>{t('pa.dayContribution', { date: calSelectedDate })}</span>
                       <span className={`text-${toneOf(selectedCalDayInfo.total)}`}>
                         {mask(formatSignedMoney(selectedCalDayInfo.total))} (
                         {formatSignedPct(selectedCalDayInfo.ratePct)})
@@ -1174,7 +1220,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               </>
             ) : calViewMode === 'month' ? (
               <div className="month-square-grid">
-                {MONTHS.map((label, idx) => {
+                {Array.from({ length: 12 }, (_, idx) => idx).map((idx) => {
                   const has = monthGridData.hasData[idx];
                   const val = monthGridData.totals[idx];
                   const rate = monthGridData.rates[idx];
@@ -1188,7 +1234,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                         : formatCellRate(rate);
                   return (
                     <button
-                      key={label}
+                      key={idx}
                       type="button"
                       className={`cal-square-card month-square-card spring-press ${cls}`}
                       onClick={() => {
@@ -1196,7 +1242,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                         setCalViewMode('day');
                       }}
                     >
-                      <span className="sq-label">{label}</span>
+                      <span className="sq-label">{monthShortLabel(locale, idx)}</span>
                       <span
                         className={`sq-val num-tabular ${
                           has && val > 0
@@ -1233,7 +1279,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                         setCalViewMode('month');
                       }}
                     >
-                      <span className="sq-year-label num-tabular">{it.year}年</span>
+                      <span className="sq-year-label num-tabular">{yearLabel(locale, it.year)}</span>
                       <span
                         className={`sq-year-val num-tabular ${
                           it.hasData && it.total > 0
@@ -1254,8 +1300,8 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
             <div className="pa-cal-footer num-tabular">
               <span>
                 {calViewMode === 'day'
-                  ? `${calMonth + 1}月累计：`
-                  : `${calYear}年累计：`}
+                  ? t('pa.monthTotal', { month: monthShortLabel(locale, calMonth) })
+                  : t('pa.yearTotal', { year: yearLabel(locale, calYear) })}
                 <strong
                   className={`text-${toneOf(
                     calViewMode === 'day' ? monthCalSummary.total : monthGridData.yearTotal
@@ -1274,7 +1320,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               </span>
               {calBenchPct !== null && (
                 <span>
-                  上证指数：
+                  {t('pa.indexPrefix')}
                   <strong className={`text-${toneOf(calBenchPct)}`}>
                     {formatSignedPct(calBenchPct)}
                   </strong>
@@ -1287,7 +1333,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
           <section className="pa-card">
             <div className="pa-section-head">
               <h3 className="pa-section-title">
-                {PERIOD_LABEL_MAP[period] || '当日'}盈亏明细
+                {t('pa.rankTitle', { period: t(PERIOD_LABEL_MAP[period] || 'pa.period.day') })}
               </h3>
               {activeRankList.length > 5 && (
                 <button
@@ -1295,14 +1341,14 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                   className="pa-expand-inline-btn"
                   onClick={() => setRankExpanded((v) => !v)}
                 >
-                  <span>{rankExpanded ? '收起' : `全部 (${activeRankList.length})`}</span>
+                  <span>{rankExpanded ? t('pa.collapse') : t('pa.allCount', { count: activeRankList.length })}</span>
                   {rankExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 </button>
               )}
             </div>
 
             <SegmentedControl
-              aria-label="盈利亏损切换"
+              {...{ 'aria-label': t('pa.ariaRankToggle') }}
               size="sm"
               fullWidth
               value={rankTab}
@@ -1311,14 +1357,14 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                 setRankExpanded(false);
               }}
               options={[
-                { value: 'gainers', label: `盈利榜 (${perf.gainers.length})` },
-                { value: 'losers', label: `亏损榜 (${perf.losers.length})` },
+                { value: 'gainers', label: t('pa.gainers', { count: perf.gainers.length }) },
+                { value: 'losers', label: t('pa.losers', { count: perf.losers.length }) },
               ]}
             />
 
             {visibleRankList.length === 0 ? (
               <div className="pa-empty-inline">
-                {rankTab === 'gainers' ? '本周期暂无盈利基金' : '本周期无亏损基金，全线飘红'}
+                {rankTab === 'gainers' ? t('pa.noGainers') : t('pa.noLosers')}
               </div>
             ) : (
               <div className="pa-rank-list">
@@ -1375,18 +1421,18 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               <div className="pa-section-head">
                 <div className="pa-section-title-group">
                   <PieChartIcon size={15} strokeWidth={2.2} className="pa-section-icon" />
-                  <h3 className="pa-section-title">持仓分布</h3>
+                  <h3 className="pa-section-title">{t('pa.section.allocation')}</h3>
                 </div>
                 <span className="pa-muted-meta num-tabular">
-                  {holdingRows.length} 只持仓
+                  {t('pa.holdingsCount', { count: holdingRows.length })}
                 </span>
               </div>
 
               <div className="pa-donut-stack">
                 <DonutDimensionBlock
-                  title="基金分布"
-                  countNum={`${allocations.byFund.length}只`}
-                  countUnit="基金"
+                  {...{ title: t('pa.distByFund') }}
+                  countNum={t('pa.countFunds', { count: allocations.byFund.length })}
+                  {...{ countUnit: t('pa.fund') }}
                   items={allocations.byFund}
                   isDark={isDark}
                   motionFps={motionFps}
@@ -1397,9 +1443,9 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                 <div className="pa-hairline-divider" />
 
                 <DonutDimensionBlock
-                  title="板块赛道分布"
-                  countNum={`${allocations.bySector.length}个`}
-                  countUnit="板块"
+                  {...{ title: t('pa.distBySector') }}
+                  countNum={t('pa.countSectors', { count: allocations.bySector.length })}
+                  {...{ countUnit: t('pa.sector') }}
                   items={allocations.bySector}
                   isDark={isDark}
                   motionFps={motionFps}
@@ -1409,9 +1455,9 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                 <div className="pa-hairline-divider" />
 
                 <DonutDimensionBlock
-                  title="资产类型分布"
-                  countNum={`${allocations.byAssetType.length}种`}
-                  countUnit="资产"
+                  {...{ title: t('pa.distByAssetType') }}
+                  countNum={t('pa.countTypes', { count: allocations.byAssetType.length })}
+                  {...{ countUnit: t('pa.asset') }}
                   items={allocations.byAssetType}
                   isDark={isDark}
                   motionFps={motionFps}
@@ -1427,7 +1473,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               <div className="pa-section-head">
                 <div className="pa-section-title-group">
                   <Layers size={15} strokeWidth={2.2} className="pa-section-icon" />
-                  <h3 className="pa-section-title">账户重仓股穿透</h3>
+                  <h3 className="pa-section-title">{t('pa.section.xray')}</h3>
                 </div>
                 {topStocks.length > 5 ? (
                   <button
@@ -1435,13 +1481,13 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                     className="pa-expand-inline-btn"
                     onClick={() => setXrayExpanded((v) => !v)}
                   >
-                    <span>{xrayExpanded ? '收起' : `全部 (${topStocks.length})`}</span>
+                    <span>{xrayExpanded ? t('pa.collapse') : t('pa.allCount', { count: topStocks.length })}</span>
                     {xrayExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </button>
                 ) : (
                   xrayData && (
                     <span className="pa-muted-meta num-tabular">
-                      覆盖 {xrayData.coveredFunds}/{xrayData.analyzedFunds} 只
+                      {t('pa.xray.cover', { covered: xrayData.coveredFunds, total: xrayData.analyzedFunds })}
                     </span>
                   )
                 )}
@@ -1450,19 +1496,19 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
               {xrayLoading && !xrayData ? (
                 <div className="chart-loading" style={{ height: 84 }}>
                   <div className="loading-spinner" />
-                  <span>穿透计算全组合重仓股中...</span>
+                  <span>{t('pa.xray.calculating')}</span>
                 </div>
               ) : visibleStocks.length === 0 ? (
                 <div className="pa-empty-inline">
-                  当前持仓以债券/货币类基金为主，暂无公开股票重仓披露
+                  {t('pa.xray.noEquity')}
                 </div>
               ) : (
                 <>
                   <div className="pa-stock-head">
-                    <span>股票名称</span>
-                    <span className="align-right">持仓占比</span>
-                    <span className="align-right">当日涨跌</span>
-                    <span className="align-right">关联基金</span>
+                    <span>{t('pa.xray.col.stock')}</span>
+                    <span className="align-right">{t('pa.xray.col.weight')}</span>
+                    <span className="align-right">{t('pa.xray.col.change')}</span>
+                    <span className="align-right">{t('pa.xray.col.funds')}</span>
                   </div>
 
                   <div className="pa-stock-list">
@@ -1494,7 +1540,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                               className={`pa-stock-funds-btn ${isOpen ? 'is-open' : ''}`}
                               onClick={() => setOpenStockKey(isOpen ? null : key)}
                             >
-                              <span>{st.fundCount}只</span>
+                              <span>{t('pa.xray.fundCount', { count: st.fundCount })}</span>
                               {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                             </button>
                           </div>
@@ -1518,7 +1564,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                                 >
                                   <span className="pa-heldby-name">{hb.fundName}</span>
                                   <span className="pa-heldby-ratio num-tabular">
-                                    占该基 {hb.ratioPct.toFixed(2)}%
+                                    {t('pa.xray.ofFund', { pct: hb.ratioPct.toFixed(2) })}
                                   </span>
                                 </button>
                               ))}
@@ -1530,7 +1576,7 @@ function ProfitAnalysisPage({ onBack, onSelectFund }) {
                   </div>
 
                   <p className="pa-footnote">
-                    基于各基金最新公开季报前十大重仓股 × 当前持仓权重穿透测算，非实时持仓披露。
+                    {t('pa.xray.disclaimer')}
                   </p>
                 </>
               )}
