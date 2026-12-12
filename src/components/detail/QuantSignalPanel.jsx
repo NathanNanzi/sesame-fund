@@ -7,6 +7,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Activity, ShieldAlert, TrendingUp, TrendingDown, MinusCircle } from 'lucide-react';
 import useStrategyStore from '../../store/useStrategyStore';
+import { t, useI18n } from '../../i18n';
 import useTradeStore from '../../store/useTradeStore';
 import { fetchQuantAdjustedHistory } from '../../services/quantHistoryService';
 import { evaluateStrategyDailySignal } from '../../utils/quantBacktestEngine';
@@ -14,6 +15,8 @@ import { calcAvgHoldingDays } from '../../utils/tradeEngine';
 import { isValidLiveEstimation } from '../../utils/marketHours';
 
 export default function QuantSignalPanel({ fund, estimation, position, accountId = 'all' }) {
+  // 订阅语言变化：切换语言时本组件文案即时刷新
+  useI18n();
   const enabledMap = useStrategyStore((s) => s.enabledMap);
   const customStrategies = useStrategyStore((s) => s.customStrategies);
   const getActiveQuantStrategies = useStrategyStore((s) => s.getActiveQuantStrategies);
@@ -72,10 +75,10 @@ export default function QuantSignalPanel({ fund, estimation, position, accountId
         <div className="quant-signal-title-row">
           <Activity size={14} className="text-accent" />
           <h4 className="info-card-title" style={{ margin: 0 }}>
-            AI 量化策略今日实盘信号
+            {t('qs.title')}
           </h4>
         </div>
-        <span className="quant-signal-count num-tabular">{quantStrategies.length} 套生效</span>
+        <span className="quant-signal-count num-tabular">{t('qs.active', { count: quantStrategies.length })}</span>
       </div>
 
       <div className="quant-signal-list">

@@ -7,10 +7,13 @@ import { useState, useEffect } from 'react';
 import { ChevronUp } from 'lucide-react';
 import GlassSurface from '../ui/GlassSurface';
 import { fetchAllMarketIndices } from '../../services/marketDataService';
+import { t, useI18n } from '../../i18n';
 
 const TICKER_PRIORITY = ['usIXIC', 'sh000001', 'sz399006', 'hkHSTECH', 'usNDX'];
 
 export default function GlobalTickerBar({ onOpenIndex }) {
+  // 订阅语言变化
+  useI18n();
   const [indices, setIndices] = useState([]);
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -67,8 +70,8 @@ export default function GlobalTickerBar({ onOpenIndex }) {
           type="button"
           className="apple-ticker-cycle"
           onClick={() => setActiveIdx((i) => (i + 1) % indices.length)}
-          aria-label="切换下一条指数"
-          title="切换指数"
+          aria-label={t('gt.next')}
+          title={t('gt.switch')}
         >
           <ChevronUp size={15} strokeWidth={2.2} />
         </button>

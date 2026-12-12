@@ -11,6 +11,7 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { MessageSquare, MessageSquareText, Loader2 } from 'lucide-react';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
 import { fetchCommunityDanmaku } from '../../services/danmakuService';
 import {
   getDanmakuDensityPreset,
@@ -29,6 +30,8 @@ export function DanmakuToggleButton({
   count = 0,
   onToggle,
 }) {
+  // 订阅语言变化：切换语言时按钮文案即时刷新
+  useI18n();
   let iconNode = <MessageSquare size={12} strokeWidth={2.1} />;
   if (enabled && loading) {
     iconNode = <Loader2 size={12} strokeWidth={2.3} className="apple-spin" />;
@@ -41,14 +44,14 @@ export function DanmakuToggleButton({
       type="button"
       className={`danmaku-toggle-btn spring-press ${enabled ? 'is-active' : ''}`}
       aria-pressed={enabled}
-      aria-label={enabled ? '关闭基友弹幕' : '开启基友实时弹幕'}
+      aria-label={enabled ? t('dm.toggleOff') : t('dm.toggleOn')}
       onClick={() => {
         hapticSelection();
         onToggle?.(!enabled);
       }}
     >
       {iconNode}
-      <span>弹幕</span>
+      <span>{t('dm.label')}</span>
       {enabled && count > 0 && <em className="danmaku-toggle-count num-tabular">{count}</em>}
     </button>
   );
@@ -132,7 +135,7 @@ function CommunityDanmakuOverlay({
       if (cancelled) return;
       const list = Array.isArray(res?.items) ? res.items : [];
       setItems(list);
-      setSourceName(res?.sourceName || '东方财富公开社区');
+      setSourceName(res?.sourceName || t('dm.source'));
       setFetchedOnce(true);
       setLoading(false);
       onStatusChange?.({ loading: false, count: list.length });
@@ -265,7 +268,7 @@ function CommunityDanmakuOverlay({
       ref={stageRef}
       className={`danmaku-overlay-stage density-${preset.id}`}
       aria-live="off"
-      aria-label="真实基友看盘弹幕"
+      {...{ 'aria-label': t('dm.aria') }}
     >
       {isReducedMotion ? (
         items.length > 0 && (
@@ -297,12 +300,12 @@ function CommunityDanmakuOverlay({
       )}
 
       {fetchedOnce && !loading && items.length === 0 && (
-        <div className="danmaku-empty-pill">暂无最新基友讨论</div>
+        <div className="danmaku-empty-pill">{t('dm.empty')}</div>
       )}
 
       {items.length > 0 && (
         <div className="danmaku-source-badge">
-          {sourceName || '东方财富公开社区'} · 仅供参考
+          {t('dm.sourceNote', { source: sourceName || t('dm.source') })}
         </div>
       )}
     </div>

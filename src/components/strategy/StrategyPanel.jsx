@@ -24,6 +24,8 @@ import {
 } from '../../services/aiService';
 import { fetchFundHistory } from '../../services/fundService';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
+import { RISK_LEVEL_COLORS, SUGGESTION_COLORS } from '../../utils/strategySuggestionMap';
 import AlertBadge from '../ui/AlertBadge';
 
 export default function StrategyPanel({
@@ -33,6 +35,8 @@ export default function StrategyPanel({
   onOpenSettings,
   refreshTrigger = 0,
 }) {
+  // 订阅语言变化：切换语言时本面板文案即时刷新
+  useI18n();
   const apiKey = useSettingsStore((s) => s.apiKey);
   const takeProfit = useSettingsStore((s) => s.takeProfit);
   const stopLoss = useSettingsStore((s) => s.stopLoss);
@@ -62,7 +66,7 @@ export default function StrategyPanel({
       const diagResult = await fetchMarketDiagnosis(fund, marketIndices, recentHistory);
       setDiagnosis(diagResult);
     } catch (err) {
-      console.error('[StrategyPanel] 综合诊断失败:', err);
+      console.error('[StrategyPanel] diagnosis failed:', err);
     }
     setDiagnosisLoading(false);
 
@@ -77,7 +81,7 @@ export default function StrategyPanel({
       );
       setAdvice(advResult);
     } catch (err) {
-      console.error('[StrategyPanel] 操作建议失败:', err);
+      console.error('[StrategyPanel] advice failed:', err);
     }
     setAdviceLoading(false);
 
@@ -113,23 +117,8 @@ export default function StrategyPanel({
 
   if (!fundCode) return null;
 
-  const suggestionColors = {
-    低位观察: 'suggestion-buy',
-    加仓买入: 'suggestion-buy',
-    持有观察: 'suggestion-hold',
-    持有等待: 'suggestion-hold',
-    观望等待: 'suggestion-wait',
-    止盈提醒: 'suggestion-sell',
-    减仓止盈: 'suggestion-sell',
-    止损提醒: 'suggestion-stop',
-    减仓止损: 'suggestion-stop',
-  };
-
-  const riskColors = {
-    低: 'risk-low',
-    中: 'risk-medium',
-    高: 'risk-high',
-  };
+  const suggestionColors = SUGGESTION_COLORS;
+  const riskColors = RISK_LEVEL_COLORS;
 
   const llmConfigured =
     Boolean(apiKey && apiKey.trim() && apiKey.trim() !== 'sk-your-deepseek-api-key-here') ||
@@ -147,7 +136,7 @@ export default function StrategyPanel({
       <div className="strategy-header">
         <h3 className="strategy-title">
           <Sparkles size={17} strokeWidth={2.1} className="panel-title-icon" aria-hidden="true" />
-          <span>AI 策略分析中心</span>
+          <span>{t('sp.title')}</span>
         </h3>
         <div className="strategy-header-actions">
           {!llmConfigured && onOpenSettings && (
@@ -156,7 +145,7 @@ export default function StrategyPanel({
               className="strategy-config-btn"
               onClick={onOpenSettings}
             >
-              配置 Key
+              {t('sp.configureKey')}
             </button>
           )}
           <button
@@ -171,7 +160,7 @@ export default function StrategyPanel({
               className={isRefreshing ? 'apple-spin' : ''}
               aria-hidden="true"
             />
-            <span>{isRefreshing ? '分析中' : '刷新分析'}</span>
+            <span>{isRefreshing ? t('sp.analyzing') : t('sp.refreshAnalysis')}</span>
           </button>
         </div>
       </div>
@@ -184,12 +173,12 @@ export default function StrategyPanel({
               <span className="card-icon-badge" aria-hidden="true">
                 <Activity size={14} strokeWidth={2.1} />
               </span>
-              <h4 className="card-title">综合诊断</h4>
+              <h4 className="card-title">{t('sp.diagnosis')}</h4>
             </div>
             {diagnosis && (
               <span className={`llm-source-badge ${diagnosis.isAI ? 'source-ai' : 'source-local'}`}>
                 <Cpu size={11} strokeWidth={2.2} />
-                <span>{diagnosis.isAI ? 'AI 分析' : '本地量化'}</span>
+                <span>{diagnosis.isAI ? t('sp.source.ai') : t('sp.source.local')}</span>
               </span>
             )}
           </div>
@@ -208,7 +197,7 @@ export default function StrategyPanel({
                     <span>{diagnosis.trend}</span>
                   </span>
                   <div className="confidence-bar">
-                    <span className="confidence-label">置信度</span>
+                    <span className="confidence-label">{t('sp.confidence')}</span>
                     <div className="confidence-track">
                       <div
                         className="confidence-fill"
@@ -220,11 +209,11 @@ export default function StrategyPanel({
                 </div>
                 <p className="diagnosis-text">{diagnosis.diagnosis}</p>
                 {diagnosis.updatedAt && (
-                  <span className="card-update-time num-tabular">更新于 {diagnosis.updatedAt}</span>
+                  <span className="card-update-time num-tabular">{t('sp.updatedAt', { time: diagnosis.updatedAt })}</span>
                 )}
               </>
             ) : (
-              <div className="card-empty">暂无诊断数据</div>
+              <div className="card-empty">{t('sp.emptyDiagnosis')}</div>
             )}
           </div>
         </div>
@@ -236,12 +225,12 @@ export default function StrategyPanel({
               <span className="card-icon-badge" aria-hidden="true">
                 <ClipboardCheck size={14} strokeWidth={2.1} />
               </span>
-              <h4 className="card-title">纪律与风控参考</h4>
+              <h4 className="card-title">{t('sp.riskTitle')}</h4>
             </div>
             {advice && (
               <span className={`llm-source-badge ${advice.isAI ? 'source-ai' : 'source-local'}`}>
                 <Cpu size={11} strokeWidth={2.2} />
-                <span>{advice.isAI ? 'AI 分析' : '本地量化'}</span>
+                <span>{advice.isAI ? t('sp.source.ai') : t('sp.source.local')}</span>
               </span>
             )}
           </div>
@@ -264,17 +253,17 @@ export default function StrategyPanel({
                   </span>
                   {advice.riskLevel && (
                     <span className={`risk-badge ${riskColors[advice.riskLevel] || 'risk-medium'}`}>
-                      风险等级 · {advice.riskLevel}
+                      {t('sp.riskLevel', { level: advice.riskLevel })}
                     </span>
                   )}
                 </div>
                 <p className="suggestion-detail">{advice.suggestionDetail}</p>
                 {advice.updatedAt && (
-                  <span className="card-update-time num-tabular">更新于 {advice.updatedAt}</span>
+                  <span className="card-update-time num-tabular">{t('sp.updatedAt', { time: advice.updatedAt })}</span>
                 )}
               </>
             ) : (
-              <div className="card-empty">暂无分析参考</div>
+              <div className="card-empty">{t('sp.emptyAdvice')}</div>
             )}
           </div>
         </div>
@@ -292,11 +281,11 @@ export default function StrategyPanel({
               <span className="card-icon-badge" aria-hidden="true">
                 <BellRing size={14} strokeWidth={2.1} />
               </span>
-              <h4 className="card-title">止盈止损提醒</h4>
+              <h4 className="card-title">{t('sp.thresholdTitle')}</h4>
             </div>
             <span className="llm-source-badge source-local">
               <Gauge size={11} strokeWidth={2.2} />
-              <span>实时测算</span>
+              <span>{t('sp.liveCalc')}</span>
             </span>
           </div>
           <div className="card-body">
@@ -304,11 +293,11 @@ export default function StrategyPanel({
               <>
                 <div className="alert-thresholds num-tabular">
                   <div className="threshold-item">
-                    <span className="threshold-label">止盈线</span>
+                    <span className="threshold-label">{t('sp.takeProfitLine')}</span>
                     <span className="threshold-value text-rise">+{alert.thresholds.takeProfit}%</span>
                   </div>
                   <div className="threshold-item threshold-center">
-                    <span className="threshold-label">当前收益率</span>
+                    <span className="threshold-label">{t('sp.currentReturn')}</span>
                     <span
                       className={`threshold-current-value ${
                         alert.profitRate >= 0 ? 'text-rise' : 'text-fall'
@@ -319,7 +308,7 @@ export default function StrategyPanel({
                     </span>
                   </div>
                   <div className="threshold-item align-right">
-                    <span className="threshold-label">止损线</span>
+                    <span className="threshold-label">{t('sp.stopLossLine')}</span>
                     <span className="threshold-value text-fall">{alert.thresholds.stopLoss}%</span>
                   </div>
                 </div>
@@ -351,14 +340,14 @@ export default function StrategyPanel({
                 </div>
               </>
             ) : (
-              <div className="card-empty">请先选择基金</div>
+              <div className="card-empty">{t('sp.pickFund')}</div>
             )}
           </div>
         </div>
       </div>
 
       <p className="card-update-time" style={{ marginTop: 8, textAlign: 'center' }}>
-        免责声明：以上数据与分析仅供学习与个人复盘记录，不构成任何投资建议。
+        {t('sp.disclaimer')}
       </p>
     </div>
   );
