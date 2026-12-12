@@ -251,23 +251,32 @@ test('不变量 6（iOS 触感页零竞品泄露）：iOS 端不渲染「马达�
     1,
     '引擎控件必须且只能被一处 !ios 门控包裹'
   );
+  // 文案已走 i18n：用 key 判断归属，再用词典确认中文仍是原意
   const gateAt = panelSrc.indexOf('{!ios && (');
-  const engineAt = panelSrc.indexOf('马达驱动引擎（可当场试按对比脆度）');
+  const engineAt = panelSrc.indexOf("t('hx.engineLabel')");
   assert.ok(gateAt >= 0, 'HapticsSettingsPanel 缺少 !ios 平台门控');
-  assert.ok(engineAt > gateAt, '「马达驱动引擎」必须落在 !ios 门控内部');
+  assert.ok(engineAt > gateAt, '引擎分段控件必须落在 !ios 门控内部');
   assert.ok(panelSrc.includes('options={engineOptions}'), '引擎选项必须走平台门控的纯函数取值');
 
-  const gatedBlock = panelSrc.slice(gateAt, panelSrc.indexOf('震动幅度（轻重调节）'));
-  assert.ok(gatedBlock.includes('马达驱动引擎'), '门控块必须包含引擎分段控件');
-  assert.ok(!gatedBlock.includes('现场试手感'), '试震台不得被 iOS 门控屏蔽');
-  assert.ok(!gatedBlock.includes('分场景触发控制'), '分场景开关不得被 iOS 门控屏蔽');
+  const gatedBlock = panelSrc.slice(gateAt, panelSrc.indexOf("t('hx.intensityLabel')"));
+  assert.ok(gatedBlock.includes("t('hx.engineLabel')"), '门控块必须包含引擎分段控件');
+  assert.ok(!gatedBlock.includes("t('hx.tryLabel')"), '试震台不得被 iOS 门控屏蔽');
+  assert.ok(!gatedBlock.includes("t('hx.sceneTitle')"), '分场景开关不得被 iOS 门控屏蔽');
+
+  const settingsZh = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/zh-CN.js'), 'utf8');
+  const settingsEn = fs.readFileSync(path.join(ROOT, 'src/i18n/messages/en-US.js'), 'utf8');
+  assert.match(settingsZh, /'hx\.engineLabel':\s*'马达驱动引擎（可当场试按对比脆度）'/);
+  assert.match(settingsZh, /'hx\.intensityLabel':\s*'震动幅度（轻重调节）'/);
+  for (const key of ['hx.engineLabel', 'hx.intensityLabel', 'hx.tryLabel', 'hx.sceneTitle']) {
+    assert.ok(settingsEn.includes(`'${key}'`), `英文词典必须补齐 ${key}`);
+  }
 
   for (const word of ['O-Haptics', 'ColorOS', 'EFFECT_TICK', '安卓']) {
     assert.ok(!panelSrc.includes(word), `HapticsSettingsPanel.jsx 不得出现「${word}」`);
   }
   // iOS 端保留项：总开关、幅度预设/滑块、试震台、分场景开关
-  for (const keep of ['触感反馈', '震动幅度百分比', '现场试手感', '分场景触发控制', '震动幅度快捷预设']) {
-    assert.ok(panelSrc.includes(keep), `iOS 端必须保留「${keep}」`);
+  for (const keep of ["t('hx.enableLabel')", "t('hx.intensityPercentAria')", "t('hx.tryLabel')", "t('hx.sceneTitle')", "t('hx.intensityAria')"]) {
+    assert.ok(panelSrc.includes(keep), `iOS 端必须保留 ${keep}`);
   }
 });
 
