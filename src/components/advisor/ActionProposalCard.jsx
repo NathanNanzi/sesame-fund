@@ -27,16 +27,17 @@ import useSettingsStore from '../../store/useSettingsStore';
 import useProactiveStore from '../../store/useProactiveStore';
 import useSesameStore from '../../store/useSesameStore';
 import { undoExecutedAction } from '../../services/agentActionEngine';
+import { t, useI18n } from '../../i18n';
 
 const KIND_META = {
-  watchlist: { label: '自选与分组', icon: Star },
-  scheduled_plan: { label: '定时加减仓', icon: CalendarClock },
-  trade_operation: { label: '模拟账本操作', icon: ArrowLeftRight },
-  account: { label: '多账户管理', icon: Wallet },
-  strategy: { label: '策略库管理', icon: BookOpen },
-  settings_change: { label: '应用全局设置', icon: SlidersHorizontal },
-  historical_pnl: { label: '历史收益补录', icon: CalendarDays },
-  memory: { label: '芝麻记忆库', icon: Brain },
+  watchlist: { label: t('ap.scope.watchlist'), icon: Star },
+  scheduled_plan: { label: t('ap.scope.schedule'), icon: CalendarClock },
+  trade_operation: { label: t('ap.scope.ledger'), icon: ArrowLeftRight },
+  account: { label: t('ap.scope.accounts'), icon: Wallet },
+  strategy: { label: t('ap.scope.strategy'), icon: BookOpen },
+  settings_change: { label: t('ap.scope.settings'), icon: SlidersHorizontal },
+  historical_pnl: { label: t('ap.scope.history'), icon: CalendarDays },
+  memory: { label: t('ap.scope.memory'), icon: Brain },
 };
 
 export default function ActionProposalCard({
@@ -45,6 +46,8 @@ export default function ActionProposalCard({
   onOpenFund,
   onNotify,
 }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const [status, setStatus] = useState(proposal?.status || 'executed');
 
   if (!proposal) return null;
@@ -67,7 +70,7 @@ export default function ActionProposalCard({
     if (restored) {
       setStatus('undone');
       onStatusChange?.(proposal.id, 'undone');
-      onNotify?.('已撤销操作并恢复原状态');
+      onNotify?.(t('ap.undone'));
     }
   };
 
@@ -81,7 +84,7 @@ export default function ActionProposalCard({
         <span
           className={`action-proposal-state is-${status === 'executed' ? 'confirmed' : status}`}
         >
-          {status === 'undone' ? '已撤销' : '已直接执行'}
+          {status === 'undone' ? t('ap.undo') : t('ap.executed')}
         </span>
       </div>
 
@@ -103,7 +106,7 @@ export default function ActionProposalCard({
         <div className="action-proposal-done-bar">
           <span className="action-done-hint">
             <CheckCircle2 size={12} />
-            <span>已同步生效</span>
+            <span>{t('ap.applied')}</span>
           </span>
           <div style={{ display: 'inline-flex', gap: 6 }}>
             {status === 'executed' && proposal.fundAction?.code && onOpenFund && (
@@ -113,13 +116,13 @@ export default function ActionProposalCard({
                 onClick={() => onOpenFund(proposal.fundAction)}
               >
                 <ExternalLink size={12} />
-                <span>查看详情</span>
+                <span>{t('ap.details')}</span>
               </button>
             )}
             {canUndo && (
               <button type="button" className="action-btn-undo spring-press" onClick={handleUndo}>
                 <Undo2 size={12} />
-                <span>撤销</span>
+                <span>{t('ap.undo')}</span>
               </button>
             )}
           </div>

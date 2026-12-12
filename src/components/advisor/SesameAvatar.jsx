@@ -10,6 +10,7 @@
 import { useEffect, useRef, memo } from 'react';
 import { Pencil, Sparkles, Zap } from 'lucide-react';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
 
 const BASE = import.meta.env.BASE_URL || '/';
 
@@ -30,6 +31,8 @@ function SesameMediaCircle({
   showEditBadge = false,
   onEditClick,
 }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const motionFps = useSettingsStore((s) => s.motionFps);
   const reducedMotion = motionFps === 'off';
   const videoRefs = useRef({});
@@ -66,7 +69,7 @@ function SesameMediaCircle({
       <div className="sesame-avatar-media">
         <img
           src={SESAME_POSTER_SRC}
-          alt="芝麻形象"
+          {...{ alt: t('sa.avatarAria') }}
           className="sesame-avatar-poster"
           draggable={false}
         />
@@ -95,7 +98,7 @@ function SesameMediaCircle({
           className="sesame-avatar-edit-badge"
           role={onEditClick ? 'button' : undefined}
           tabIndex={onEditClick ? 0 : undefined}
-          aria-label={onEditClick ? '切换人设与记忆' : undefined}
+          aria-label={onEditClick ? t('sa.switchPersona') : undefined}
           onClick={(e) => {
             if (!onEditClick) return;
             e.stopPropagation();
@@ -121,7 +124,7 @@ function SesameAvatar({
   variant = 'floating',
   state = 'idle',
   tone = 'online',
-  statusText = '在线 · 盯盘中',
+  statusText = t('sa.online'),
   active = true,
   onClick,
   onEditClick,
@@ -145,11 +148,11 @@ function SesameAvatar({
       type="button"
       className={`sesame-stage-trigger state-${state} spring-press`}
       onClick={onClick}
-      aria-label={`芝麻控制中心（当前状态：${statusText}）`}
+      aria-label={t('sa.controlCenterAria', { status: statusText })}
     >
       <SesameMediaCircle state={state} active={active} size={62} />
       <div className={`sesame-status-capsule tone-${tone}`}>
-        <span className="sesame-status-name">芝麻</span>
+        <span className="sesame-status-name">{t('sa.name')}</span>
         <span className="sesame-status-row">
           {state === 'acting' ? (
             <Zap size={10} strokeWidth={2.4} className="sesame-status-icon is-acting" />

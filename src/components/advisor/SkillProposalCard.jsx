@@ -25,14 +25,17 @@ import {
   rollbackSkillInstall,
 } from '../../services/skillIngestEngine';
 import { hapticSelection, hapticSuccess, hapticWarning } from '../../utils/haptics';
+import { t, useI18n } from '../../i18n';
 
 const TARGET_OPTIONS = [
-  { id: 'strategy', label: '装入策略库' },
-  { id: 'memory', label: '装入记忆库' },
-  { id: 'both', label: '智能拆分落库' },
+  { id: 'strategy', label: t('sk.installStrategy') },
+  { id: 'memory', label: t('sk.installMemory') },
+  { id: 'both', label: t('sk.installSplit') },
 ];
 
 export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const [selectedIds, setSelectedIds] = useState(() =>
     (proposal?.worthItems || []).filter((i) => i.selected !== false).map((i) => i.id)
   );
@@ -62,7 +65,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
     });
     if (!res.ok) {
       hapticWarning();
-      onNotify?.(res.error || '请至少勾选 1 条规则');
+      onNotify?.(res.error || t('sk.pickOne'));
       return;
     }
     hapticSuccess();
@@ -72,7 +75,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
       installedSummary: res.summary,
       undoSnapshot: res.undoSnapshot,
     });
-    onNotify?.(`已安装 Skill「${proposal.title}」：${res.summary}`);
+    onNotify?.(t('sk.installed', { title: proposal.title, summary: res.summary }));
   };
 
   const handleRollback = () => {
@@ -88,14 +91,14 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
         status: 'rolled_back',
         undoSnapshot: null,
       });
-      onNotify?.(`已一键撤销「${proposal.title}」，策略库与记忆库已恢复原状`);
+      onNotify?.(t('sk.rolledBack', { title: proposal.title }));
     }
   };
 
   const handleDismiss = () => {
     hapticSelection();
     onUpdateProposal?.({ ...proposal, status: 'dismissed' });
-    onNotify?.('已忽略该 Skill，未写入本地库');
+    onNotify?.(t('sk.dismissed'));
   };
 
   return (
@@ -108,12 +111,12 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="skill-proposal-title">{proposal.title}</div>
             <div className="skill-proposal-meta">
-              {proposal.fileName} · {proposal.charCount || 0} 字
+              {t('sk.meta', { file: proposal.fileName, count: proposal.charCount || 0 })}
             </div>
           </div>
-          {isInstalled && <span className="skill-status-pill is-done">已安装</span>}
-          {isRolledBack && <span className="skill-status-pill is-warn">已撤销</span>}
-          {isDismissed && <span className="skill-status-pill is-muted">已忽略</span>}
+          {isInstalled && <span className="skill-status-pill is-done">{t('sk.statusInstalled')}</span>}
+          {isRolledBack && <span className="skill-status-pill is-warn">{t('sk.statusRolledBack')}</span>}
+          {isDismissed && <span className="skill-status-pill is-muted">{t('sk.statusDismissed')}</span>}
         </div>
       </div>
 
@@ -121,7 +124,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
       <div className="skill-proposal-sec">
         <div className="skill-sec-label">
           <Sparkles size={12} />
-          <span>这个 Skill 是干什么用的</span>
+          <span>{t('sk.whatIsThis')}</span>
         </div>
         <p className="skill-sec-text">{proposal.whatIsIt}</p>
         {Array.isArray(proposal.whatItCanDo) && proposal.whatItCanDo.length > 0 && (
@@ -137,10 +140,10 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
       <div className="skill-proposal-sec">
         <div className="skill-sec-label is-good">
           <CheckCircle2 size={12} />
-          <span>值得安装（{proposal.worthItems?.length || 0} 条）</span>
+          <span>{t('sk.worth', { count: proposal.worthItems?.length || 0 })}</span>
         </div>
         {(!proposal.worthItems || proposal.worthItems.length === 0) ? (
-          <div className="skill-empty-hint">未提取到新增有效规则</div>
+          <div className="skill-empty-hint">{t('sk.noNewRules')}</div>
         ) : (
           <div className="skill-check-list">
             {proposal.worthItems.map((item) => {
@@ -159,7 +162,10 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
                   <span className="skill-check-body">
                     <span className="skill-check-text">{item.text}</span>
                     <span className="skill-check-tag">
-                      建议：{item.targetKind === 'memory' ? '记忆库' : '策略库'}
+                      {t('sk.suggestionTag', {
+                        target:
+                          item.targetKind === 'memory' ? t('sk.targetMemory') : t('sk.targetStrategy'),
+                      })}
                     </span>
                   </span>
                 </label>
@@ -175,7 +181,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
           <div className="skill-proposal-sec">
             <div className="skill-sec-label is-warn">
               <AlertTriangle size={12} />
-              <span>不建议安装 / 冲突或冗余（{proposal.conflictOrRedundantItems.length} 条）</span>
+              <span>{t('sk.notRecommended', { count: proposal.conflictOrRedundantItems.length })}</span>
             </div>
             <div className="skill-check-list">
               {proposal.conflictOrRedundantItems.map((item) => {
@@ -206,7 +212,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
       <div className="skill-proposal-sec">
         <div className="skill-sec-label">
           <Database size={12} />
-          <span>建议落库位置</span>
+          <span>{t('sk.target')}</span>
         </div>
         <div className="skill-target-hint">{proposal.targetReason}</div>
         <div className="skill-target-pills">
@@ -231,14 +237,14 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
       <div className="skill-proposal-actions">
         {isInstalled ? (
           <>
-            <span className="skill-installed-note">{proposal.installedSummary || '已写入本地库'}</span>
+            <span className="skill-installed-note">{proposal.installedSummary || t('sk.written')}</span>
             <button
               type="button"
               className="skill-action-btn is-undo spring-press"
               onClick={handleRollback}
             >
               <RotateCcw size={13} />
-              <span>一键撤销回滚</span>
+              <span>{t('sk.rollback')}</span>
             </button>
           </>
         ) : isDismissed ? (
@@ -247,7 +253,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
             className="skill-action-btn is-secondary spring-press"
             onClick={() => onUpdateProposal?.({ ...proposal, status: 'pending' })}
           >
-            重新评估安装
+            {t('sk.reevaluate')}
           </button>
         ) : (
           <>
@@ -257,7 +263,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
               onClick={handleDismiss}
             >
               <XCircle size={13} />
-              <span>暂不安装</span>
+              <span>{t('sk.notNow')}</span>
             </button>
             <button
               type="button"
@@ -266,7 +272,7 @@ export default function SkillProposalCard({ proposal, onUpdateProposal, onNotify
               onClick={handleConfirmInstall}
             >
               <CheckCircle2 size={13} />
-              <span>确认安装（{selectedIds.length} 项）</span>
+              <span>{t('sk.confirmInstall', { count: selectedIds.length })}</span>
             </button>
           </>
         )}
