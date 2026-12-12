@@ -188,6 +188,8 @@ locale.zh-CN                  语言名
 | `src/components/detail/FundDetailPage.jsx` | 基金详情（四个分栏、重仓穿透、资产配置、经理、费率） |
 | `src/components/market/SectorDetailPage.jsx` | 板块详情（分时/五日/K 线、OHLC、成分股、板块基金） |
 | `src/components/market/IndexDetailPage.jsx` | 指数详情（走势、OHLC、成分股排行、上一个/下一个） |
+| `src/components/watchlist/WatchlistView.jsx` | 自选页（搜索、分组、增删、排序） |
+| `src/components/chart/FundChart.jsx` | 基金图表（七种周期、净值/对比双模式、估算对齐） |
 
 > **设置域（`src/components/settings/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -198,7 +200,7 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `strategy/StrategyPanel.jsx`(37)、`watchlist/WatchlistView.jsx`(32)、`chart/FundChart.jsx`(31)、`layout/Sidebar.jsx`(17)、`portfolio/FundThresholdCard.jsx`(13)
+2. `strategy/StrategyPanel.jsx`(37)、`layout/Sidebar.jsx`(17)、`detail/FundThresholdCard.jsx`(13)、`chart/CommunityDanmakuOverlay.jsx`(8)、`detail/FundDetailHeader.jsx`(8)、`App.jsx`(8)，其余 4 个各 1–2
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 

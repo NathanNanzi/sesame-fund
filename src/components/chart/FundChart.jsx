@@ -14,16 +14,17 @@ import { syncFundSparklineFromCurve } from '../../services/sparklineService';
 import { alignFundIntradayCurve } from '../../utils/sparklineAlign';
 import useTradeStore from '../../store/useTradeStore';
 import useSettingsStore from '../../store/useSettingsStore';
+import { getLocale, t, useI18n } from '../../i18n';
 import { calcPosition } from '../../utils/tradeEngine';
 
 const PERIODS = [
-  { key: 'intraday', label: '分时', days: 1 },
-  { key: '1w', label: '周', days: 7 },
-  { key: '1m', label: '月', days: 30 },
-  { key: '3m', label: '季', days: 90 },
-  { key: '6m', label: '半年', days: 180 },
-  { key: '1y', label: '一年', days: 365 },
-  { key: '3y', label: '三年', days: 1095 },
+  { key: 'intraday', labelKey: 'mk.tab.intraday', days: 1 },
+  { key: '1w', labelKey: 'fc.period.week', days: 7 },
+  { key: '1m', labelKey: 'fc.period.month', days: 30 },
+  { key: '3m', labelKey: 'fc.period.quarter', days: 90 },
+  { key: '6m', labelKey: 'fc.period.halfYear', days: 180 },
+  { key: '1y', labelKey: 'fc.period.year', days: 365 },
+  { key: '3y', labelKey: 'fc.period.year3', days: 1095 },
 ];
 
 const EMPTY_ARR = [];
@@ -45,6 +46,8 @@ export default function FundChart({
   targetChangePct = null,
   accountId = 'all',
 }) {
+  // 订阅语言变化：切换语言时图表文案即时刷新
+  useI18n();
   const [chartMode, setChartMode] = useState('nav'); // 'nav' | 'compare'
   const [period, setPeriod] = useState('intraday');
   const [danmakuStatus, setDanmakuStatus] = useState({ loading: false, count: 0 });
@@ -197,7 +200,7 @@ export default function FundChart({
           const color = v >= 0 ? '#ff3b30' : '#34c759';
           const datePrefix = alignedIntraday?.date ? `${alignedIntraday.date} ` : '';
           return `<div style="font-size:11px;opacity:0.7;margin-bottom:3px">${datePrefix}${p.axisValue}</div>
-                  盘中估算涨跌：<strong style="color:${color}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</strong>`;
+                  ${t('fc.estTooltip')}<strong style="color:${color}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</strong>`;
         },
       },
       xAxis: {
@@ -229,7 +232,7 @@ export default function FundChart({
       series: [
         {
           id: 'fund-main-curve',
-          name: '盘中估算',
+          name: t('fc.est'),
           type: 'line',
           data: vals,
           smooth: false,
@@ -283,10 +286,10 @@ export default function FundChart({
     if (costPrice > 0) {
       markLineData.push({
         yAxis: costPrice,
-        name: '持仓成本',
+        name: t('fc.costLine'),
         label: {
           show: true,
-          formatter: `成本 ${costPrice.toFixed(4)}`,
+          formatter: t('fc.cost', { price: costPrice.toFixed(4) }),
           position: 'insideEndTop',
           color: '#007aff',
           fontSize: 11,
@@ -331,12 +334,12 @@ export default function FundChart({
               const profitVal = pos.holdingProfit;
               const profitColor = profitVal >= 0 ? '#ff3b30' : '#34c759';
               const sign = profitVal >= 0 ? '+' : '';
-              profitHtml = `<br/>持有收益：<span style="color:${profitColor};font-weight:700">${sign}¥${profitVal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`;
+              profitHtml = `<br/>${t('fc.pnlLine')}<span style="color:${profitColor};font-weight:700">${sign}¥${profitVal.toLocaleString(getLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`;
             }
           }
 
           return `<div style="font-size:11px;opacity:0.7;margin-bottom:3px">${date}</div>
-                  单位净值：<span style="color:${lineColor};font-weight:700">${nav.toFixed(4)}</span>
+                  ${t('fc.navLine')}<span style="color:${lineColor};font-weight:700">${nav.toFixed(4)}</span>
                   ${profitHtml}`;
         },
       },
@@ -373,7 +376,7 @@ export default function FundChart({
       series: [
         {
           id: 'fund-main-curve',
-          name: '单位净值',
+          name: t('fc.nav'),
           type: 'line',
           data: navValues,
           smooth: true,
@@ -452,7 +455,7 @@ export default function FundChart({
         splitLine: { lineStyle: { color: splitColor } },
       },
       series: grandTotal.slice(0, 3).map((s, idx) => ({
-        name: s.name || `曲线${idx + 1}`,
+        name: s.name || t('fc.curve', { index: idx + 1 }),
         type: 'line',
         smooth: true,
         symbol: 'none',
@@ -467,10 +470,10 @@ export default function FundChart({
 
   const returns = profile?.returns;
   const returnItems = [
-    { label: '近1月', val: returns?.m1 },
-    { label: '近3月', val: returns?.m3 },
-    { label: '近6月', val: returns?.m6 },
-    { label: '近1年', val: returns?.y1 },
+    { label: t('fc.range.1m'), val: returns?.m1 },
+    { label: t('fc.range.3m'), val: returns?.m3 },
+    { label: t('fc.range.6m'), val: returns?.m6 },
+    { label: t('fc.range.1y'), val: returns?.y1 },
   ];
 
   const isIntraday = chartMode === 'nav' && period === 'intraday';
@@ -493,7 +496,7 @@ export default function FundChart({
       <div className="chart-toolbar chart-toolbar-wrap">
         <div className="chart-mode-row">
           <SegmentedControl
-            aria-label="基金图表模式"
+            {...{ 'aria-label': t('fc.aria.mode') }}
             size="sm"
             value={chartMode}
             onChange={(next) => {
@@ -501,8 +504,8 @@ export default function FundChart({
               setChartMode(next);
             }}
             options={[
-              { value: 'nav', label: '走势曲线' },
-              { value: 'compare', label: '业绩对比' },
+              { value: 'nav', label: t('fc.mode.line') },
+              { value: 'compare', label: t('fc.mode.compare') },
             ]}
           />
           <DanmakuToggleButton
@@ -517,8 +520,10 @@ export default function FundChart({
           <div className="chart-tradedate-note num-tabular">
             {alignedIntraday.date} ·{' '}
             {alignedIntraday.basisCount > 0
-              ? `${alignedIntraday.basisCount}只重仓${alignedIntraday.calibrated ? '·估值对齐' : ''}`
-              : '盘中估值对齐'}
+              ? (alignedIntraday.calibrated
+                  ? t('fc.aligned.basisCalibrated', { count: alignedIntraday.basisCount })
+                  : t('fc.aligned.basis', { count: alignedIntraday.basisCount }))
+              : t('fc.aligned.default')}
           </div>
         )}
 
@@ -526,7 +531,7 @@ export default function FundChart({
           <div
             className="period-tabs period-tabs-grid"
             role="tablist"
-            aria-label="基金走势周期"
+            {...{ 'aria-label': t('fc.aria.period') }}
             style={{ '--period-count': PERIODS.length, '--period-index': activePeriodIdx }}
           >
             <span className="period-tab-thumb" aria-hidden="true" />
@@ -539,7 +544,7 @@ export default function FundChart({
                 className={`period-tab ${period === p.key ? 'active' : ''}`}
                 onClick={() => setPeriod(p.key)}
               >
-                {p.label}
+                {t(p.labelKey)}
               </button>
             ))}
           </div>
@@ -564,7 +569,7 @@ export default function FundChart({
               notMerge={true}
             />
           ) : (
-            <div className="chart-empty">暂无同类对比数据</div>
+            <div className="chart-empty">{t('fc.emptyCompare')}</div>
           )
         ) : activeLineOption ? (
           <LiteChart
@@ -576,19 +581,19 @@ export default function FundChart({
         ) : isIntraday && intradayLoading ? (
           <div className="chart-loading">
             <div className="loading-spinner"></div>
-            <span>正在合成重仓股实时分时曲线...</span>
+            <span>{t('fc.composing')}</span>
           </div>
         ) : isIntraday ? (
           <div className="chart-empty">
-            该基金暂无股票重仓分时（可切换「周 / 月 / 季」查看历史净值）
+            {t('fc.noIntraday')}
           </div>
         ) : loading ? (
           <div className="chart-loading">
             <div className="loading-spinner"></div>
-            <span>加载历史净值中...</span>
+            <span>{t('fc.loadingHist')}</span>
           </div>
         ) : (
-          <div className="chart-empty">暂无图表数据</div>
+          <div className="chart-empty">{t('fc.emptyChart')}</div>
         )}
       </div>
 
@@ -615,7 +620,9 @@ export default function FundChart({
           </div>
           {profile?.similarRankPercent !== null && profile?.similarRankPercent !== undefined && (
             <div className="similar-rank-pill">
-              近阶段收益跑赢 <strong className="num-tabular">{profile.similarRankPercent.toFixed(1)}%</strong> 同类基金
+              {t('fc.beat')}{' '}
+              <strong className="num-tabular">{profile.similarRankPercent.toFixed(1)}%</strong>{' '}
+              {t('fc.beatTail')}
             </div>
           )}
         </div>

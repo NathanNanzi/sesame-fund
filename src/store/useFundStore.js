@@ -7,6 +7,8 @@
 import { create } from 'zustand';
 
 import { loadWithMigration, withSchemaVersion } from '../utils/storageMigration.js';
+/** 自选分组里的「全部」是数据值（作 id 用），不是文案；显示名走 i18n */
+export const ALL_GROUP_SENTINEL = '全部';
 export const DEFAULT_GROUPS = ['重点观察', '科技成长', '红利稳健'];
 
 function loadFromStorage() {
