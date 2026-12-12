@@ -180,6 +180,7 @@ locale.zh-CN                  语言名
 | `src/components/advisor/QuantBacktestCard.jsx` | 量化回测卡（策略 vs 基准、KPI、样本内外切分） |
 | `src/components/advisor/SesameHubModal.jsx` | 芝麻控制中心（五栏：聊天历史 / 模型 / 人设记忆 / 快捷指令 / 策略任务） |
 | `src/components/advisor/AdvisorView.jsx` | 芝麻对话主界面（2338 行：KPI、重仓穿透、消息流、快捷指令、洞察建议） |
+| `src/components/settings/SettingsPage.jsx` | 设置主页（1513 行：AI 模型、外观性能、止盈止损、量化决策窗、导出导入） |
 
 > **advisor 域（`src/components/advisor/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -188,7 +189,8 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/settings/SettingsPage.jsx`(173)、`src/components/calendar/ProfitCalendarView.jsx`(58)、`detail/FundDetailPage.jsx`(54) 等 —— advisor 域已清零
+2. 设置域剩余：`AccountsSettingsPanel`(48)、`HapticsSettingsPanel`(35)、`SesameSettingsPanel`(37)
+3. `calendar/ProfitCalendarView.jsx`(58)、`detail/FundDetailPage.jsx`(54)、`market/SectorDetailPage.jsx`(40) 等
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
