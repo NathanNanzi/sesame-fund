@@ -186,6 +186,8 @@ locale.zh-CN                  语言名
 | `src/components/settings/HapticsSettingsPanel.jsx` | 触感反馈与震动面板 |
 | `src/components/calendar/ProfitCalendarView.jsx` | 收益日历（日/月/年三维、KPI、图表 tooltip） |
 | `src/components/detail/FundDetailPage.jsx` | 基金详情（四个分栏、重仓穿透、资产配置、经理、费率） |
+| `src/components/market/SectorDetailPage.jsx` | 板块详情（分时/五日/K 线、OHLC、成分股、板块基金） |
+| `src/components/market/IndexDetailPage.jsx` | 指数详情（走势、OHLC、成分股排行、上一个/下一个） |
 
 > **设置域（`src/components/settings/`）已 100% 迁移完成**，棘轮基线里该目录已无残留。
 
@@ -196,7 +198,7 @@ locale.zh-CN                  语言名
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `market/SectorDetailPage.jsx`(40)、`market/IndexDetailPage.jsx`(38)、`strategy/StrategyPanel.jsx`(37)、`watchlist/WatchlistView.jsx`(32)、`chart/FundChart.jsx`(31)
+2. `strategy/StrategyPanel.jsx`(37)、`watchlist/WatchlistView.jsx`(32)、`chart/FundChart.jsx`(31)、`layout/Sidebar.jsx`(17)、`portfolio/FundThresholdCard.jsx`(13)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 

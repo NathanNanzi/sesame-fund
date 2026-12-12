@@ -20,16 +20,19 @@ import {
   formatBigNumber,
 } from '../../services/marketDataService';
 import { searchFund, fetchFundInfo } from '../../services/fundService';
+import { t, useI18n } from '../../i18n';
 import { formatSignedPct } from '../../utils/portfolioMetrics';
 
 const SECTOR_CHART_TABS = [
-  { value: '1d', label: '分时' },
-  { value: '5d', label: '五日' },
-  { value: 'day', label: '日K' },
-  { value: 'week', label: '周K' },
+  { value: '1d', labelKey: 'mk.tab.intraday' },
+  { value: '5d', labelKey: 'mk.tab.fiveday' },
+  { value: 'day', labelKey: 'mk.tab.dailyK' },
+  { value: 'week', labelKey: 'mk.tab.weeklyK' },
 ];
 
 export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotify }) {
+  // 订阅语言变化：切换语言时本页文案即时刷新
+  useI18n();
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
   const danmakuEnabled = useSettingsStore((s) => s.danmakuEnabled);
@@ -196,7 +199,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
         },
         series: [
           {
-            name: chartTab === '1d' ? '当日涨幅' : '五日走势',
+            name: chartTab === '1d' ? t('mk.dayChange') : t('mk.fiveDayTrend'),
             type: 'line',
             data: pcts,
             showSymbol: false,
@@ -247,11 +250,11 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
           const clr = pct >= 0 ? riseColor : fallColor;
           return `<div style="line-height:1.65;min-width:136px">
             <div style="font-weight:700;margin-bottom:2px">${k.date}</div>
-            <div>开盘：<strong>${k.open.toFixed(2)}</strong></div>
-            <div>收盘：<strong style="color:${clr}">${k.close.toFixed(2)}</strong>（<span style="color:${clr}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span>）</div>
-            <div>最高：<strong style="color:${riseColor}">${k.high.toFixed(2)}</strong></div>
-            <div>最低：<strong style="color:${fallColor}">${k.low.toFixed(2)}</strong></div>
-            <div>成交量：<strong>${formatBigNumber(k.volume)}</strong></div>
+            <div>${t('mk.ohlc.open')}<strong>${k.open.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.close')}<strong style="color:${clr}">${k.close.toFixed(2)}</strong>（<span style="color:${clr}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span>）</div>
+            <div>${t('mk.ohlc.high')}<strong style="color:${riseColor}">${k.high.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.low')}<strong style="color:${fallColor}">${k.low.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.volume')}<strong>${formatBigNumber(k.volume)}</strong></div>
           </div>`;
         },
       },
@@ -295,7 +298,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
       ],
       series: [
         {
-          name: chartTab === 'day' ? '日K' : '周K',
+          name: chartTab === 'day' ? t('mk.tab.dailyK') : t('mk.tab.weeklyK'),
           type: 'candlestick',
           data: ohlc,
           itemStyle: {
@@ -306,7 +309,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
           },
         },
         {
-          name: '成交量',
+          name: t('mk.volume'),
           type: 'bar',
           xAxisIndex: 1,
           yAxisIndex: 1,
@@ -329,13 +332,13 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
   const handleStarFund = async (e, item) => {
     e.stopPropagation();
     if (watchSet.has(item.code)) {
-      onNotify?.('已在自选列表中');
+      onNotify?.(t('mk.addedWatchlist'));
       return;
     }
     const info = await fetchFundInfo(item.code);
     if (info) {
       addFund(info);
-      onNotify?.(`已加自选：${info.name}`);
+      onNotify?.(t('mk.addedTo', { name: info.name }));
     }
   };
 
@@ -350,12 +353,12 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
     <div className="subpage-shell">
       <header className="subpage-topbar-wrap">
         <GlassSurface pill lens rim={20} className="subpage-topbar-glass">
-          <button type="button" className="subpage-back-btn" onClick={onBack} aria-label="返回">
+          <button type="button" className="subpage-back-btn" onClick={onBack} {...{ 'aria-label': t('mk.back') }}>
             <ChevronLeft size={20} strokeWidth={2.3} />
           </button>
           <div className="subpage-title-stack">
-            <span className="subpage-title">{sector?.name || '板块详情'}</span>
-            <span className="subpage-code">实时板块 · 120日历史走势</span>
+            <span className="subpage-title">{sector?.name || t('mk.sector.title')}</span>
+            <span className="subpage-code">{t('mk.sector.code')}</span>
           </div>
           <div style={{ width: 34 }} />
         </GlassSurface>
@@ -366,7 +369,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
         <div className="subpage-scroll-inner">
           <section className="apple-section-flat sector-hero-card">
           <div className="sector-hero-stat">
-            <span className="sector-hero-label">当日涨幅</span>
+            <span className="sector-hero-label">{t('mk.dayChange')}</span>
             <span className={`sector-hero-big tabular-nums text-${mainTone}`}>
               {Number.isFinite(sector?.changePercent)
                 ? `${sector.changePercent > 0 ? '+' : ''}${sector.changePercent.toFixed(2)}%`
@@ -374,13 +377,13 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
             </span>
           </div>
           <div className="sector-hero-stat">
-            <span className="sector-hero-label">换手率</span>
+            <span className="sector-hero-label">{t('mk.sector.turnover')}</span>
             <span className="sector-hero-mid tabular-nums">
               {Number.isFinite(sector?.turnoverRate) ? `${sector.turnoverRate.toFixed(2)}%` : '--'}
             </span>
           </div>
           <div className="sector-hero-stat">
-            <span className="sector-hero-label">领涨个股</span>
+            <span className="sector-hero-label">{t('mk.sector.leader')}</span>
             <span className="sector-hero-mid">
               {sector?.leadStock ? sector.leadStock.name : '--'}
             </span>
@@ -400,8 +403,8 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
           <div className="index-chart-meta-row">
             <span className="chart-tradedate-note tabular-nums">
               {chartTab === '1d' && intraday.tradeDate
-                ? `最近交易日分时：${intraday.tradeDate}`
-                : `${sector?.name || '板块'}实时走势`}
+                ? t('mk.intraday.asOf', { date: intraday.tradeDate })
+                : t('mk.sector.liveTrend', { name: sector?.name || t('pa.sector') })}
             </span>
             <DanmakuToggleButton
               enabled={danmakuEnabled}
@@ -432,7 +435,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                 notMerge={false}
               />
             ) : (
-              <div className="apple-empty-inline">暂未返回走势数据</div>
+              <div className="apple-empty-inline">{t('mk.noTrend')}</div>
             )}
           </div>
         </section>
@@ -447,8 +450,8 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
               value={subTab}
               onChange={setSubTab}
               options={[
-                { value: 'funds', label: `板块基金 ${sectorFunds.length}` },
-                { value: 'stocks', label: `成分股 ${stocks.length}` },
+                { value: 'funds', label: `{t('mk.sector.funds', { count: sectorFunds.length })}` },
+                { value: 'stocks', label: `{t('mk.sector.constituents', { count: stocks.length })}` },
               ]}
             />
           </div>
@@ -457,15 +460,15 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
             loadingFunds && sectorFunds.length === 0 ? (
               <div className="skeleton-line" style={{ height: 140 }} />
             ) : sectorFunds.length === 0 ? (
-              <div className="apple-empty-inline">未检索到同名主题公募基金</div>
+              <div className="apple-empty-inline">{t('mk.sector.noFunds')}</div>
             ) : (
               <div className="sector-fund-table">
                 <div className="sector-fund-head">
-                  <span>基金名称</span>
-                  <span>近1周</span>
-                  <span>近1月</span>
-                  <span>近1年</span>
-                  <span>自选</span>
+                  <span>{t('mk.col.fundName')}</span>
+                  <span>{t('mk.col.week1')}</span>
+                  <span>{t('mk.col.month1')}</span>
+                  <span>{t('mk.col.year1')}</span>
+                  <span>{t('mk.col.watch')}</span>
                 </div>
                 {sectorFunds.map((f) => {
                   const p = fundPeriods[f.code];
@@ -493,7 +496,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                         type="button"
                         className={`star-mini-btn ${starred ? 'active' : ''}`}
                         onClick={(e) => handleStarFund(e, f)}
-                        aria-label={starred ? '已加自选' : '加入自选'}
+                        aria-label={starred ? t('mk.inWatchlist') : t('mk.addWatchlist')}
                       >
                         <Star size={15} fill={starred ? 'currentColor' : 'none'} />
                       </button>
@@ -505,7 +508,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
           ) : (
             <>
               <div className="constituent-header-row">
-                <span>股票名称</span>
+                <span>{t('mk.col.stock')}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -515,7 +518,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                     }))
                   }
                 >
-                  最新价 <ArrowUpDown size={11} />
+                  {t('mk.col.latestPrice')} <ArrowUpDown size={11} />
                 </button>
                 <button
                   type="button"
@@ -526,7 +529,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                     }))
                   }
                 >
-                  涨跌幅 <ArrowUpDown size={11} />
+                  {t('mk.col.change')} <ArrowUpDown size={11} />
                 </button>
                 <button
                   type="button"
@@ -537,7 +540,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                     }))
                   }
                 >
-                  市值 <ArrowUpDown size={11} />
+                  {t('mk.col.marketCap')} <ArrowUpDown size={11} />
                 </button>
               </div>
               {loadingStocks && stocks.length === 0 ? (
@@ -562,7 +565,7 @@ export default function SectorDetailPage({ sector, onBack, onSelectFund, onNotif
                             : '--'}
                         </span>
                         <span className="constituent-cap">
-                          {Number.isFinite(st.marketCap) ? `${st.marketCap.toFixed(2)}亿` : '--'}
+                          {Number.isFinite(st.marketCap) ? t('mk.capYi', { value: st.marketCap.toFixed(2) }) : '--'}
                         </span>
                       </div>
                     );
