@@ -7,6 +7,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Sheet } from 'glisse';
 import SegmentedControl from '../ui/SegmentedControl';
+import { t, useI18n } from '../../i18n';
 import useTradeStore from '../../store/useTradeStore';
 import useAccountStore from '../../store/useAccountStore';
 import {
@@ -25,6 +26,8 @@ export default function TradeModal({
   initialTab = 'buy',
   defaultAccountId = 'alipay',
 }) {
+  // 订阅语言变化
+  const { locale } = useI18n();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [buyAmount, setBuyAmount] = useState('');
   const [sellSharesInput, setSellSharesInput] = useState('');
@@ -162,19 +165,21 @@ export default function TradeModal({
       className="yangji-glisse-sheet"
     >
       <div className="glisse-sheet-inner" data-glisse-refraction="off" data-lg-no-drag="">
-        <p className="sheet-subtitle-note tabular-nums">基金代码 {fund.code}</p>
+        <p className="sheet-subtitle-note tabular-nums">
+          {t('trade.fundCode', { code: fund.code })}
+        </p>
 
         {/* Tab 切换 */}
         <div className="apple-sheet-segment-wrap">
           <SegmentedControl
-            aria-label="交易方向"
+            {...{ 'aria-label': t('trade.direction') }}
             size="sm"
             fullWidth
             value={activeTab}
             onChange={setActiveTab}
             options={[
-              { value: 'buy', label: '买入' },
-              { value: 'sell', label: '卖出' },
+              { value: 'buy', label: t('tx.buy') },
+              { value: 'sell', label: t('tx.sell') },
             ]}
           />
         </div>
@@ -182,7 +187,7 @@ export default function TradeModal({
         {/* 当前净值 / 历史确认日净值 */}
         <div className="trade-nav-info">
           <div className="trade-nav-row">
-            <span className="nav-label">最新净值</span>
+            <span className="nav-label">{t('nav.latest')}</span>
             <span className={`nav-value tabular-nums ${fund.dailyChange >= 0 ? 'text-rise' : 'text-fall'}`}>
               {fund.nav.toFixed(4)}
             </span>
@@ -192,7 +197,7 @@ export default function TradeModal({
           </div>
           {resolvedNav !== fund.nav && (
             <div className="historical-nav-badge tabular-nums">
-              <span>T 日（成本日）净值</span>
+              <span>{t('trade.costDayNav')}</span>
               <strong>¥{resolvedNav.toFixed(4)}</strong>
             </div>
           )}
@@ -202,7 +207,7 @@ export default function TradeModal({
         {activeTab === 'buy' && (
           <div className="trade-panel">
             <div className="trade-input-group">
-              <label className="trade-label">所属账户</label>
+              <label className="trade-label">{t('trade.account')}</label>
               <select
                 className="settings-input"
                 value={tradeAccountId}
@@ -216,7 +221,7 @@ export default function TradeModal({
               </select>
             </div>
             <div className="trade-input-group">
-              <label className="trade-label">交易时间</label>
+              <label className="trade-label">{t('trade.time')}</label>
               <div className="trade-input-wrapper">
                 <input
                   type="datetime-local"
@@ -228,13 +233,13 @@ export default function TradeModal({
             </div>
 
             <div className="trade-input-group">
-              <label className="trade-label">买入金额（元）</label>
+              <label className="trade-label">{t('trade.amountBuy')}</label>
               <div className="trade-input-wrapper">
                 <span className="trade-currency">¥</span>
                 <input
                   type="number"
                   className="trade-input trade-input-bare tabular-nums"
-                  placeholder="输入买入金额"
+                  {...{ placeholder: t('trade.amountPlaceholder') }}
                   value={buyAmount}
                   onChange={(e) => setBuyAmount(e.target.value)}
                   min="10"
@@ -252,7 +257,7 @@ export default function TradeModal({
                   className={`quick-amount-btn ${buyAmount === String(amt) ? 'active' : ''}`}
                   onClick={() => setBuyAmount(String(amt))}
                 >
-                  ¥{amt >= 10000 ? `${amt / 10000}万` : amt}
+                  ¥{compactAmount(amt, locale)}
                 </button>
               ))}
             </div>
@@ -261,27 +266,27 @@ export default function TradeModal({
             {buyPreview && (
               <div className="trade-preview">
                 <div className="preview-row">
-                  <span className="preview-label">申购费率</span>
+                  <span className="preview-label">{t('trade.feeRate')}</span>
                   <span className="preview-value">{(BUY_FEE_RATE * 100).toFixed(2)}%</span>
                 </div>
                 <div className="preview-row">
-                  <span className="preview-label">手续费</span>
+                  <span className="preview-label">{t('trade.fee')}</span>
                   <span className="preview-value text-warning">¥{buyPreview.fee.toFixed(2)}</span>
                 </div>
                 <div className="preview-row">
-                  <span className="preview-label">净申购金额</span>
+                  <span className="preview-label">{t('trade.netAmount')}</span>
                   <span className="preview-value">¥{buyPreview.netAmount.toFixed(2)}</span>
                 </div>
                 <div className="preview-row preview-row-highlight">
-                  <span className="preview-label">预估确认份额</span>
-                  <span className="preview-value text-accent">{buyPreview.shares.toFixed(2)} 份</span>
+                  <span className="preview-label">{t('trade.estShares')}</span>
+                  <span className="preview-value text-accent">{t('tx.shares', { shares: buyPreview.shares.toFixed(2) })}</span>
                 </div>
               </div>
             )}
 
             {/* 提示 */}
             <p className="trade-tip">
-              交易日 15:00 前提交按当日净值确认，15:00 后按下一交易日净值确认
+              {t('trade.tPlusNote')}
             </p>
 
             <button
@@ -289,7 +294,7 @@ export default function TradeModal({
               disabled={!buyPreview || buyPreview.amount < 10}
               onClick={handleBuy}
             >
-              确认买入
+              {t('trade.confirmBuy')}
             </button>
           </div>
         )}
@@ -298,18 +303,18 @@ export default function TradeModal({
         {activeTab === 'sell' && (
           <div className="trade-panel">
             <div className="trade-available">
-              <span>可用份额</span>
-              <span className="available-shares">{availableShares.toFixed(2)} 份</span>
+              <span>{t('trade.availableShares')}</span>
+              <span className="available-shares">{t('tx.shares', { shares: availableShares.toFixed(2) })}</span>
             </div>
 
             {availableShares <= 0 ? (
               <div className="trade-empty">
-                <span>暂无持仓，请先买入</span>
+                <span>{t('trade.noHolding')}</span>
               </div>
             ) : (
               <>
                 <div className="trade-input-group">
-                  <label className="trade-label">交易时间</label>
+                  <label className="trade-label">{t('trade.time')}</label>
                   <div className="trade-input-wrapper">
                     <input
                       type="datetime-local"
@@ -321,12 +326,12 @@ export default function TradeModal({
                 </div>
 
                 <div className="trade-input-group">
-                  <label className="trade-label">卖出份额</label>
+                  <label className="trade-label">{t('trade.sellShares')}</label>
                   <div className="trade-input-wrapper">
                     <input
                       type="number"
                       className="trade-input trade-input-bare tabular-nums"
-                      placeholder="输入卖出份额"
+                      {...{ placeholder: t('trade.sellPlaceholder') }}
                       value={sellSharesInput}
                       onChange={(e) => setSellSharesInput(e.target.value)}
                       max={availableShares}
@@ -335,7 +340,7 @@ export default function TradeModal({
                       autoFocus
                     />
                     <button type="button" className="sell-all-btn" onClick={handleSellAll}>
-                      全部卖出
+                      {t('trade.sellAll')}
                     </button>
                   </div>
                 </div>
@@ -344,24 +349,24 @@ export default function TradeModal({
                 {sellPreview && (
                   <div className="trade-preview">
                     <div className="preview-row">
-                      <span className="preview-label">持有天数</span>
-                      <span className="preview-value">{sellPreview.holdingDays} 天</span>
+                      <span className="preview-label">{t('trade.holdingDays')}</span>
+                      <span className="preview-value">{t('trade.days', { count: sellPreview.holdingDays })}</span>
                     </div>
                     <div className="preview-row">
-                      <span className="preview-label">赎回费率</span>
+                      <span className="preview-label">{t('trade.redeemRate')}</span>
                       <span className="preview-value">
                         {(sellPreview.feeRate * 100).toFixed(2)}%
                         {sellPreview.holdingDays < 7 && (
-                          <span className="fee-warning"> 惩罚费率</span>
+                          <span className="fee-warning"> {t('trade.penaltyRate')}</span>
                         )}
                       </span>
                     </div>
                     <div className="preview-row">
-                      <span className="preview-label">赎回手续费</span>
+                      <span className="preview-label">{t('trade.redeemFee')}</span>
                       <span className="preview-value text-warning">¥{sellPreview.fee.toFixed(2)}</span>
                     </div>
                     <div className="preview-row preview-row-highlight">
-                      <span className="preview-label">预估到账金额</span>
+                      <span className="preview-label">{t('trade.estArrival')}</span>
                       <span className="preview-value text-accent">¥{sellPreview.netAmount.toFixed(2)}</span>
                     </div>
                   </div>
@@ -369,7 +374,7 @@ export default function TradeModal({
 
                 {sellPreview && sellPreview.holdingDays < 7 && (
                   <p className="trade-tip trade-tip-warning">
-                    持有不满 7 天，赎回费率为 1.50%（惩罚性费率），建议持有超过 7 天再卖出
+                    {t('trade.shortTermWarn')}
                   </p>
                 )}
 
@@ -378,7 +383,7 @@ export default function TradeModal({
                   disabled={!sellPreview}
                   onClick={handleSell}
                 >
-                  确认卖出
+                  {t('trade.confirmSell')}
                 </button>
               </>
             )}
@@ -387,4 +392,15 @@ export default function TradeModal({
       </div>
     </Sheet>
   );
+}
+
+/** 快捷金额短标签：中文「1万」、英文「10K」，交给 Intl 而不是手拼 */
+function compactAmount(amount, locale) {
+  try {
+    return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
+      amount
+    );
+  } catch {
+    return String(amount);
+  }
 }

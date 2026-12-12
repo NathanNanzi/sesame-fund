@@ -28,7 +28,7 @@ import GlassSurface from '../ui/GlassSurface';
 import ProgressiveBlur from '../ui/ProgressiveBlur';
 import SegmentedControl from '../ui/SegmentedControl';
 import LiteChart from '../ui/LiteChart';
-import { getLocale, t, useI18n } from '../../i18n';
+import { WEEKDAY_KEYS, getLocale, t, useI18n } from '../../i18n';
 import RollingNumber from '../ui/RollingNumber';
 import useAccountStore from '../../store/useAccountStore';
 import useFundStore from '../../store/useFundStore';
@@ -64,15 +64,6 @@ import {
   computeAllocationDistributions,
 } from '../../utils/profitAnalysisCore';
 
-const WEEKDAY_KEYS = [
-  'pa.wd.mon',
-  'pa.wd.tue',
-  'pa.wd.wed',
-  'pa.wd.thu',
-  'pa.wd.fri',
-  'pa.wd.sat',
-  'pa.wd.sun',
-];
 const CAL_VIEW_OPTIONS = [
   { value: 'day', labelKey: 'pa.calview.day' },
   { value: 'month', labelKey: 'pa.calview.month' },

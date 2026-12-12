@@ -23,8 +23,11 @@ import TransactionHistory from './TransactionHistory';
 import TiltPanel from '../ui/TiltPanel';
 import RollingNumber from '../ui/RollingNumber';
 import { calcAvgHoldingDays } from '../../utils/tradeEngine';
+import { WEEKDAY_KEYS, t, useI18n } from '../../i18n';
 
 export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }) {
+  // 订阅语言变化：切换语言时本面板文案即时刷新
+  useI18n();
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showDCAModal, setShowDCAModal] = useState(false);
   const [tradeTab, setTradeTab] = useState('buy');
@@ -38,9 +41,9 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
   const accounts = useAccountStore((s) => s.accounts);
 
   const accountBadgeLabel = useMemo(() => {
-    if (!accountId || accountId === 'all') return '全部账户';
+    if (!accountId || accountId === 'all') return t('portfolio.account.all');
     const found = accounts.find((a) => a.id === accountId);
-    return found?.name || '持仓账户';
+    return found?.name || t('panel.holdingAccounts');
   }, [accounts, accountId]);
 
   useEffect(() => {
@@ -104,7 +107,7 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
       <div className="portfolio-header">
         <h3 className="portfolio-title">
           <Wallet size={17} strokeWidth={2.1} className="panel-title-icon" aria-hidden="true" />
-          <span>持仓与交易</span>
+          <span>{t('panel.title')}</span>
         </h3>
         <div className="portfolio-actions">
           {onOpenImport && (
@@ -113,15 +116,15 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
               className="portfolio-action-btn btn-sync-small"
               onClick={() => onOpenImport('manual', fund)}
             >
-              快捷同步
+              {t('panel.quickSync')}
             </button>
           )}
           <button type="button" className="portfolio-action-btn btn-buy-small" onClick={openBuy}>
-            买入
+            {t('tx.buy')}
           </button>
           {hasPosition && (
             <button type="button" className="portfolio-action-btn btn-sell-small" onClick={openSell}>
-              卖出
+              {t('tx.sell')}
             </button>
           )}
         </div>
@@ -133,12 +136,12 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
           <TiltPanel maxTilt={3.5} className="portfolio-hero-card">
             <div className="hero-card-header">
               <div className="hero-card-title-group">
-                <span className="hero-card-label">当前持仓市值</span>
+                <span className="hero-card-label">{t('panel.heroValue')}</span>
                 <button
                   type="button"
                   className="privacy-toggle-btn spring-press"
                   onClick={() => setPrivacyMode(!privacyMode)}
-                  aria-label={privacyMode ? '显示金额' : '隐藏金额'}
+                  {...{ 'aria-label': privacyMode ? t('pa.showAmount') : t('pa.hideAmount') }}
                 >
                   {privacyMode ? <EyeOff size={15} strokeWidth={2} /> : <Eye size={15} strokeWidth={2} />}
                 </button>
@@ -156,15 +159,15 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
 
             <div className="hero-card-grid num-tabular">
               <div className="hero-grid-item">
-                <span className="grid-item-label">持有份额</span>
-                <span className="grid-item-value">{formatValue(position.totalShares, '', ' 份')}</span>
+                <span className="grid-item-label">{t('panel.shares')}</span>
+                <span className="grid-item-value">{formatValue(position.totalShares, '', ` ${t('panel.unitShares')}`)}</span>
               </div>
               <div className="hero-grid-item">
-                <span className="grid-item-label">持有成本价</span>
+                <span className="grid-item-label">{t('panel.costPrice')}</span>
                 <span className="grid-item-value">{formatValue(position.costPrice, '¥', '', false, 4)}</span>
               </div>
               <div className="hero-grid-item align-right">
-                <span className="grid-item-label">最新净值</span>
+                <span className="grid-item-label">{t('nav.latest')}</span>
                 <span className="grid-item-value">{(fund.nav || 0).toFixed(4)}</span>
               </div>
             </div>
@@ -175,7 +178,7 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
             <div className={`pnl-stat-card ${position.todayProfit >= 0 ? 'rise' : 'fall'}`}>
               <div className="pnl-stat-header">
                 <span className="pnl-stat-label">
-                  收益 ({fund.navDate ? fund.navDate.substring(5) : '今日'})
+                  {t('panel.returnWithDate', { date: fund.navDate ? fund.navDate.substring(5) : t('panel.today') })}
                 </span>
                 <span className="pnl-stat-icon" aria-hidden="true">
                   {position.todayProfit >= 0 ? (
@@ -192,7 +195,7 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
 
             <div className={`pnl-stat-card ${position.holdingProfit >= 0 ? 'rise' : 'fall'}`}>
               <div className="pnl-stat-header">
-                <span className="pnl-stat-label">持有收益</span>
+                <span className="pnl-stat-label">{t('portfolio.meta.totalPnl')}</span>
               </div>
               <span className="pnl-stat-value num-tabular">
                 {formatValue(position.holdingProfit, '¥', '', true)}
@@ -204,7 +207,7 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
 
             <div className={`pnl-stat-card ${position.totalProfit >= 0 ? 'rise' : 'fall'}`}>
               <div className="pnl-stat-header">
-                <span className="pnl-stat-label">累计收益</span>
+                <span className="pnl-stat-label">{t('panel.cumulativePnl')}</span>
                 <span className="pnl-stat-icon" aria-hidden="true">
                   <Coins size={13} strokeWidth={2.1} />
                 </span>
@@ -218,14 +221,14 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
           {/* 3. 资金账务 & 定投计划 */}
           <div className="portfolio-info-section">
             <div className="info-card info-financial">
-              <h4 className="info-card-title">资金账务</h4>
+              <h4 className="info-card-title">{t('panel.funds')}</h4>
               <div className="profile-kv-list">
                 <div className="profile-kv-row">
-                  <span className="info-label">总申购本金</span>
+                  <span className="info-label">{t('panel.totalPrincipal')}</span>
                   <span className="info-value num-tabular">{formatValue(position.totalInvested, '¥')}</span>
                 </div>
                 <div className="profile-kv-row">
-                  <span className="info-label">已实现收益</span>
+                  <span className="info-label">{t('panel.realizedPnl')}</span>
                   <span
                     className={`info-value num-tabular ${
                       position.realizedProfit >= 0 ? 'text-rise' : 'text-fall'
@@ -235,9 +238,9 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
                   </span>
                 </div>
                 <div className="profile-kv-row">
-                  <span className="info-label">平均持有时间</span>
+                  <span className="info-label">{t('panel.avgHolding')}</span>
                   <span className="info-value num-tabular">
-                    {privacyMode ? '****' : `${avgHoldingDays} 天`}
+                    {privacyMode ? '****' : t('trade.days', { count: avgHoldingDays })}
                   </span>
                 </div>
               </div>
@@ -255,41 +258,41 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
               <div className="dca-card-header">
                 <div className="dca-title-left">
                   <Repeat size={15} strokeWidth={2} className="panel-title-icon" aria-hidden="true" />
-                  <h4 className="info-card-title">定投计划</h4>
+                  <h4 className="info-card-title">{t('panel.dcaPlan')}</h4>
                 </div>
                 <span className={`dca-badge ${dcaPlan?.isActive ? 'active' : ''}`}>
-                  {dcaPlan?.isActive ? '定投中' : '未开启'}
+                  {dcaPlan?.isActive ? t('panel.dcaRunning') : t('panel.dcaOff')}
                 </span>
               </div>
               {dcaPlan?.isActive ? (
                 <div className="dca-details">
                   <div className="profile-kv-row">
-                    <span className="info-label">定投金额</span>
+                    <span className="info-label">{t('panel.dcaAmount')}</span>
                     <span className="info-value num-tabular">¥{dcaPlan.amount}</span>
                   </div>
                   <div className="profile-kv-row">
-                    <span className="info-label">定投周期</span>
+                    <span className="info-label">{t('panel.dcaCycle')}</span>
                     <span className="info-value">
                       {dcaPlan.frequency === 'weekly'
-                        ? '每周'
+                        ? t('panel.weekly')
                         : dcaPlan.frequency === 'biweekly'
-                          ? '每两周'
-                          : '每月'}
+                          ? t('panel.biweekly')
+                          : t('panel.monthly')}
                       {dcaPlan.frequency === 'weekly' || dcaPlan.frequency === 'biweekly'
-                        ? `（周${['日', '一', '二', '三', '四', '五', '六'][dcaPlan.dayOfWeek]}）`
-                        : `（${dcaPlan.dayOfMonth}号）`}
+                        ? t('panel.weekdaySuffix', { day: t(WEEKDAY_KEYS[dcaPlan.dayOfWeek]) })
+                        : t('panel.dayOfMonth', { day: dcaPlan.dayOfMonth })}
                     </span>
                   </div>
                   <div className="dca-action-tip">
-                    <span>点击修改定投设置</span>
+                    <span>{t('panel.editDca')}</span>
                     <ChevronRight size={14} strokeWidth={2} />
                   </div>
                 </div>
               ) : (
                 <div className="dca-empty-card">
-                  <p className="dca-empty-desc">设置定投计划，分批买入平滑持有成本</p>
+                  <p className="dca-empty-desc">{t('panel.dcaEmpty')}</p>
                   <span className="dca-setup-link">
-                    立即配置 <ChevronRight size={14} strokeWidth={2.2} />
+                    {t('panel.setupNow')} <ChevronRight size={14} strokeWidth={2.2} />
                   </span>
                 </div>
               )}
@@ -303,7 +306,7 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
               className="toggle-history-btn"
               onClick={() => setShowHistory(!showHistory)}
             >
-              <span>{showHistory ? '收起历史交易明细' : '展开历史交易明细'}</span>
+              <span>{showHistory ? t('panel.collapseHistory') : t('panel.expandHistory')}</span>
               <ChevronDown
                 size={15}
                 strokeWidth={2.1}
@@ -321,10 +324,10 @@ export default function PortfolioPanel({ fund, accountId = 'all', onOpenImport }
           <div className="apple-empty-icon">
             <Plus size={22} strokeWidth={2} />
           </div>
-          <p className="empty-text">暂无该基金持仓记录</p>
-          <p className="empty-sub">点击「买入」建仓，或点击「快捷同步」导入现有持仓</p>
+          <p className="empty-text">{t('panel.emptyText')}</p>
+          <p className="empty-sub">{t('panel.emptySub')}</p>
           <button type="button" className="apple-primary-btn" onClick={openBuy}>
-            立即买入
+            {t('panel.buyNow')}
           </button>
         </div>
       )}
