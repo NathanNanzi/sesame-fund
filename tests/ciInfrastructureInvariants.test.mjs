@@ -53,7 +53,7 @@ test('CI 不变量 2b（供应链安全）：所有 third-party action 必须 pi
   for (const line of usesLines) {
     assert.match(
       line,
-      /uses:\s+[\w.-]+\/[\w.-]+([/\w.-]*)?@[0-9a-f]{40}(\s+#\s*\S+)?\s*$/,
+      /uses:\s+[\w.-]+\/[\w.-]+([/\w.-]*)?@[0-9a-f]{40}(\s*#[^\n]*)*\s*$/,
       `action 必须 pin 到 40 位 commit SHA（防投毒），实测行：${line.trim()}`
     );
     assert.doesNotMatch(line, /@v\d/, `禁止使用可变 tag（如 @v4）作为 action 版本：${line.trim()}`);
