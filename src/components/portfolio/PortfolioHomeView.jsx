@@ -34,6 +34,7 @@ import useAccountStore from '../../store/useAccountStore';
 import useFundStore from '../../store/useFundStore';
 import useTradeStore from '../../store/useTradeStore';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
 import useProactiveStore from '../../store/useProactiveStore';
 import { evaluateProactiveInsights } from '../../services/proactiveAgentEngine';
 import { batchFetchFundMultiPeriods } from '../../services/marketDataService';
@@ -54,19 +55,19 @@ import {
 
 // 趋势视图排序只保留与「左（仓位）·中（分时）·右（当日收益/涨幅）」严格一一对应的 3 项
 const TREND_SORT_OPTIONS = [
-  { key: 'weightPct', label: '持仓比例' },
-  { key: 'estChange', label: '当日涨幅' },
-  { key: 'todayProfit', label: '当日收益' },
+  { key: 'weightPct', labelKey: 'portfolio.metric.weight' },
+  { key: 'estChange', labelKey: 'portfolio.metric.estChange' },
+  { key: 'todayProfit', labelKey: 'portfolio.metric.todayProfit' },
 ];
 
 const METRIC_COLUMNS = [
-  { key: 'estChange', label: '当日涨幅' },
-  { key: 'profit', label: '持有收益' },
-  { key: 'y1', label: '近1年' },
-  { key: 'w1', label: '近1周' },
-  { key: 'm1', label: '近1月' },
-  { key: 'ytd', label: '今年涨幅' },
-  { key: 'y3', label: '近3年' },
+  { key: 'estChange', labelKey: 'portfolio.metric.estChange' },
+  { key: 'profit', labelKey: 'portfolio.metric.profit' },
+  { key: 'y1', labelKey: 'portfolio.metric.y1' },
+  { key: 'w1', labelKey: 'portfolio.metric.w1' },
+  { key: 'm1', labelKey: 'portfolio.metric.m1' },
+  { key: 'ytd', labelKey: 'portfolio.metric.ytd' },
+  { key: 'y3', labelKey: 'portfolio.metric.y3' },
 ];
 
 function toneOf(num) {
@@ -85,6 +86,8 @@ function PortfolioHomeView({
   onNotify,
   onLedgerChanged,
 }) {
+  // 订阅语言变化：切换语言时持仓主屏文案即时刷新
+  useI18n();
   const { accounts, selectedAccountId, selectAccount, setAccountRole } = useAccountStore();
   const funds = useFundStore((s) => s.funds);
   const estimations = useFundStore((s) => s.estimations);
@@ -124,7 +127,8 @@ function PortfolioHomeView({
       setPrivacyMode(nextDefault);
     }
   }, [settings.privacyModeDefault]);
-  const [viewMode, setViewMode] = useState('stocks'); // 'stocks' (1A 苹果趋势视图) | 'matrix' (3A 多周期表)
+  // 'stocks' = 1A trend list view, 'matrix' = 3A multi-period table
+  const [viewMode, setViewMode] = useState('stocks');
   const [sortKey, setSortKey] = useState('weightPct');
   const [sortDir, setSortDir] = useState('desc');
   const [manageOpen, setManageOpen] = useState(false);
@@ -211,7 +215,7 @@ function PortfolioHomeView({
     for (const meta of heldMetas) {
       const f = fundMap.get(meta.fundCode) || {
         code: meta.fundCode,
-        name: meta.fundName || `基金(${meta.fundCode})`,
+        name: meta.fundName || t('portfolio.fundFallbackName', { code: meta.fundCode }),
         nav: 1,
         dailyChange: 0,
         navDate: '',
@@ -225,7 +229,7 @@ function PortfolioHomeView({
           : latestNav;
 
       const pos = getPosition(meta.fundCode, latestNav, yesterdayNav, null, selectedAccountId);
-      const accountLabels = meta.accounts.map((id) => accountMap.get(id)?.name || '支付宝');
+      const accountLabels = meta.accounts.map((id) => accountMap.get(id)?.name || t('portfolio.account.alipay'));
 
       const row = computeHoldingRow({
         meta,
@@ -325,8 +329,8 @@ function PortfolioHomeView({
       proactivePrefs.recordAccepted();
       onNotify?.(
         role === 'real'
-          ? `已标注「${accName}」为实盘账户，芝麻将优先执行实盘风控`
-          : `已标注「${accName}」为模拟账户，可放开测试量化策略`
+          ? t('portfolio.account.markedReal', { name: accName })
+          : t('portfolio.account.markedSim', { name: accName })
       );
     },
     [onNotify, proactivePrefs, setAccountRole]
@@ -339,10 +343,10 @@ function PortfolioHomeView({
       if (res.totalRemoved <= 0) return;
       const scopeLabel =
         selectedAccountId === 'all'
-          ? '全部账户'
-          : accountMap.get(selectedAccountId)?.name || '当前账户';
+          ? t('portfolio.account.all')
+          : accountMap.get(selectedAccountId)?.name || t('portfolio.account.current');
       onLedgerChanged?.(
-        `已删除「${row.name}」在「${scopeLabel}」的持仓记录`,
+        t('portfolio.account.deleted', { name: row.name, scope: scopeLabel }),
         res.undoSnapshot
       );
     },
@@ -370,7 +374,7 @@ function PortfolioHomeView({
       {/* 多账户分组切换（无逐项叉号，最右侧纯圆形图标按钮打开账户管理） */}
       <div className="stocks-padded-x">
         <div className="account-bar-wrap">
-          <div className="account-strip" role="tablist" aria-label="持仓账户切换">
+          <div className="account-strip" role="tablist" {...{ 'aria-label': t('portfolio.account.ariaSwitch') }}>
             <button
               type="button"
               role="tab"
@@ -381,7 +385,7 @@ function PortfolioHomeView({
                 selectAccount('all');
               }}
             >
-              <span>全部</span>
+              <span>{t('portfolio.account.allShort')}</span>
             </button>
 
             {accounts.map((acc) => {
@@ -399,8 +403,8 @@ function PortfolioHomeView({
                   }}
                 >
                   <span>{acc.name}</span>
-                  {acc.role === 'real' && <span className="acc-role-mini is-real">实</span>}
-                  {acc.role === 'sim' && <span className="acc-role-mini is-sim">模</span>}
+                  {acc.role === 'real' && <span className="acc-role-mini is-real">{t('portfolio.account.roleReal')}</span>}
+                  {acc.role === 'sim' && <span className="acc-role-mini is-sim">{t('portfolio.account.roleSim')}</span>}
                 </button>
               );
             })}
@@ -413,8 +417,8 @@ function PortfolioHomeView({
               hapticLight();
               setManageOpen(true);
             }}
-            aria-label="账户管理"
-            title="账户管理"
+            {...{ 'aria-label': t('portfolio.account.manage') }}
+            {...{ title: t('portfolio.account.manage') }}
           >
             <SlidersHorizontal size={14} strokeWidth={2.2} />
           </button>
@@ -425,7 +429,7 @@ function PortfolioHomeView({
       <TiltPanel as="section" maxTilt={3.2} className="stocks-hero-section">
         <div className="stocks-hero-eyebrow">
           <div className="asset-label-group">
-            <span className="asset-label">总资产 (元)</span>
+            <span className="asset-label">{t('portfolio.assetLabel')}</span>
             <button
               type="button"
               className="asset-eye-btn spring-press"
@@ -433,13 +437,15 @@ function PortfolioHomeView({
                 hapticSelection();
                 setPrivacyMode((v) => !v);
               }}
-              aria-label={privacyMode ? '显示金额' : '隐藏金额'}
+              {...{ 'aria-label': privacyMode ? t('portfolio.showAmount') : t('portfolio.hideAmount') }}
             >
               {privacyMode ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </div>
           <span className={`valuation-pill ${summary.hasEst ? 'is-est' : 'is-official'}`}>
-            {summary.hasEst ? `盘中估算 · ${summary.estCount}只` : '官方净值'}
+            {summary.hasEst
+              ? t('portfolio.estimateLine', { count: summary.estCount })
+              : t('portfolio.officialNav')}
           </span>
         </div>
 
@@ -459,10 +465,10 @@ function PortfolioHomeView({
             type="button"
             className="stocks-meta-item stocks-meta-link spring-press"
             onClick={() => onOpenProfitAnalysis?.()}
-            aria-label="查看盈亏分析"
+            {...{ 'aria-label': t('portfolio.viewAnalysis') }}
           >
             <span className="stocks-meta-link-body">
-              <span className="stocks-meta-k">今日盈亏</span>
+              <span className="stocks-meta-k">{t('portfolio.meta.todayPnl')}</span>
               <span className={`stocks-meta-v text-${todayTone}`}>
                 {mask(formatSignedMoney(summary.todayProfit))}
               </span>
@@ -470,14 +476,14 @@ function PortfolioHomeView({
             <ChevronRight size={14} strokeWidth={2.2} className="stocks-meta-chevron" aria-hidden="true" />
           </button>
           <div className="stocks-meta-item">
-            <span className="stocks-meta-k">持有收益</span>
+            <span className="stocks-meta-k">{t('portfolio.meta.totalPnl')}</span>
             <span className={`stocks-meta-v text-${toneOf(summary.holdingProfit)}`}>
               {mask(formatSignedMoney(summary.holdingProfit))}
               <small> ({formatSignedPct(summary.holdingRate)})</small>
             </span>
           </div>
           <div className="stocks-meta-item align-right">
-            <span className="stocks-meta-k">总成本</span>
+            <span className="stocks-meta-k">{t('portfolio.meta.cost')}</span>
             <span className="stocks-meta-v">{mask(formatMoney(summary.totalInvested))}</span>
           </div>
         </div>
@@ -492,11 +498,11 @@ function PortfolioHomeView({
             onSetAccountRole={handleInlineRoleSet}
             onSnooze={(key) => {
               proactivePrefs.snoozeTrigger(key, 24);
-              onNotify?.('已收起，24 小时内不再重复提示');
+              onNotify?.(t('portfolio.toast.collapsed'));
             }}
             onMuteCategory={(cat) => {
               proactivePrefs.muteCategory(cat);
-              onNotify?.('已关闭此类主动提醒（可在设置 → 提醒中随时恢复）');
+              onNotify?.(t('portfolio.toast.muted'));
             }}
           />
         </div>
@@ -508,9 +514,9 @@ function PortfolioHomeView({
           <div className="pending-orders-head">
             <span className="pending-orders-title">
               <CalendarClock size={14} className="text-accent" />
-              <span>定时加减仓待复核（{activePendingOrders.length} 笔）</span>
+              <span>{t('portfolio.pending.title', { count: activePendingOrders.length })}</span>
             </span>
-            <span className="pending-orders-sub">确认后写入模拟账本</span>
+            <span className="pending-orders-sub">{t('portfolio.pending.sub')}</span>
           </div>
           <div className="pending-orders-list">
             {activePendingOrders.map((ord) => {
@@ -521,7 +527,7 @@ function PortfolioHomeView({
                   <div className="pending-order-info">
                     <div className="pending-order-name-row">
                       <span className={`pending-dir-tag ${isSell ? 'is-sell' : 'is-buy'}`}>
-                        {isSell ? '定时减仓' : '定时加仓'}
+                        {isSell ? t('portfolio.pending.sell') : t('portfolio.pending.buy')}
                       </span>
                       <span className="pending-order-name">{ord.fundName}</span>
                     </div>
@@ -533,10 +539,10 @@ function PortfolioHomeView({
                     <button
                       type="button"
                       className="pending-btn-skip spring-press"
-                      aria-label="跳过本期"
+                      {...{ 'aria-label': t('portfolio.pending.skip') }}
                       onClick={() => {
                         dismissPendingOrder(ord.id);
-                        onNotify?.(`已跳过本期「${ord.fundName}」定时单`);
+                        onNotify?.(t('portfolio.pending.skipped', { name: ord.fundName }));
                       }}
                     >
                       <X size={13} />
@@ -548,16 +554,22 @@ function PortfolioHomeView({
                         const res = confirmPendingOrder(ord.id, liveNav);
                         if (res) {
                           onLedgerChanged?.(
-                            `已确认入账：${ord.fundName} ${isSell ? '减仓' : '加仓'} ¥${formatMoney(ord.amount)}`,
+                            t('portfolio.pending.confirmed', {
+                              name: ord.fundName,
+                              side: isSell
+                                ? t('portfolio.pending.sideSell')
+                                : t('portfolio.pending.sideBuy'),
+                              amount: formatMoney(ord.amount),
+                            }),
                             res.undoSnapshot
                           );
                         } else {
-                          onNotify?.('确认失败，请检查可用份额或金额');
+                          onNotify?.(t('portfolio.pending.confirmFailed'));
                         }
                       }}
                     >
                       <Check size={13} />
-                      <span>确认入账</span>
+                      <span>{t('portfolio.pending.confirm')}</span>
                     </button>
                   </div>
                 </div>
@@ -574,9 +586,9 @@ function PortfolioHomeView({
             <div className="apple-empty-icon">
               <BriefcaseBusiness size={26} strokeWidth={1.8} />
             </div>
-            <h3 className="apple-empty-title">暂无持仓基金</h3>
+            <h3 className="apple-empty-title">{t('portfolio.empty.title')}</h3>
             <p className="apple-empty-desc">
-              手动录入持仓、上传支付宝/天天基金截图 AI 识别，或先去自选挑选关注基金。
+              {t('portfolio.empty.desc')}
             </p>
             <div className="apple-empty-actions">
               <button
@@ -585,7 +597,7 @@ function PortfolioHomeView({
                 onClick={() => onOpenImport?.('manual')}
               >
                 <Plus size={16} />
-                <span>新增持有</span>
+                <span>{t('portfolio.action.addHolding')}</span>
               </button>
               <button
                 type="button"
@@ -593,7 +605,7 @@ function PortfolioHomeView({
                 onClick={() => onOpenImport?.('ocr')}
               >
                 <Camera size={16} />
-                <span>截图导入</span>
+                <span>{t('portfolio.action.importScreenshot')}</span>
               </button>
               <button
                 type="button"
@@ -601,7 +613,7 @@ function PortfolioHomeView({
                 onClick={onGoWatchlist}
               >
                 <Compass size={16} />
-                <span>逛逛自选</span>
+                <span>{t('portfolio.action.browseWatchlist')}</span>
               </button>
             </div>
           </section>
@@ -610,22 +622,24 @@ function PortfolioHomeView({
         <section className="stocks-list-section">
           {/* 视图切换条（1A：默认苹果趋势视图 <-> 按需展开多周期表） */}
           <div className="stocks-list-toolbar">
-            <span className="stocks-section-heading">持仓基金 ({holdingRows.length})</span>
+            <span className="stocks-section-heading">
+                {t('portfolio.holdingsHeading', { count: holdingRows.length })}
+              </span>
             <SegmentedControl
               layoutId="portfolio-view-mode"
               size="sm"
               value={viewMode}
               onChange={setViewMode}
               options={[
-                { value: 'stocks', label: '趋势视图' },
-                { value: 'matrix', label: '多周期表' },
+                { value: 'stocks', label: t('portfolio.view.trend') },
+                { value: 'matrix', label: t('portfolio.view.table') },
               ]}
             />
           </div>
 
           {viewMode === 'stocks' ? (
             <>
-              <div className="trend-sort-bar trend-sort-3col" role="group" aria-label="趋势视图排序">
+              <div className="trend-sort-bar trend-sort-3col" role="group" {...{ 'aria-label': t('portfolio.view.sortAria') }}>
                 {TREND_SORT_OPTIONS.map((opt) => {
                   const isActive =
                     sortKey === opt.key || (opt.key === 'weightPct' && sortKey === 'value');
@@ -636,7 +650,7 @@ function PortfolioHomeView({
                       className={`trend-sort-chip ${isActive ? 'active' : ''}`}
                       onClick={() => handleToggleSort(opt.key)}
                     >
-                      <span>{opt.label}</span>
+                      <span>{t(opt.labelKey)}</span>
                       <SortChevron active={isActive} dir={sortDir} />
                     </button>
                   );
@@ -655,8 +669,8 @@ function PortfolioHomeView({
                     <SwipeableRow
                       key={row.code}
                       itemKey={row.code}
-                      deleteLabel="删除"
-                      deleteAriaLabel={`删除持仓 ${row.name}`}
+                      deleteLabel={t('portfolio.delete')}
+                      deleteAriaLabel={t('portfolio.deleteAria', { name: row.name })}
                       isOpen={openSwipeCode === row.code}
                       hasAnyOpen={openSwipeCode !== null}
                       onOpenChange={setOpenSwipeCode}
@@ -674,7 +688,7 @@ function PortfolioHomeView({
                           <span className="weight-pct-badge">
                             {row.weightPct.toFixed(1)}%
                           </span>
-                          {row.isEstimated && <span className="est-mini-dot">估</span>}
+                          {row.isEstimated && <span className="est-mini-dot">{t('portfolio.estBadge')}</span>}
                         </div>
                       </div>
 
@@ -705,7 +719,7 @@ function PortfolioHomeView({
             <div
               className="holdings-matrix-scroll view-crossfade"
               role="region"
-              aria-label="持仓多周期指标表"
+              {...{ 'aria-label': t('portfolio.table.aria') }}
             >
                 <table className="holdings-matrix-table">
                   <thead>
@@ -716,7 +730,7 @@ function PortfolioHomeView({
                           className={`matrix-th-btn align-left ${sortKey === 'value' ? 'active' : ''}`}
                           onClick={() => handleToggleSort('value')}
                         >
-                          <span>基金 / 市值</span>
+                          <span>{t('portfolio.table.fundValue')}</span>
                           <SortChevron active={sortKey === 'value'} dir={sortDir} />
                         </button>
                       </th>
@@ -727,7 +741,7 @@ function PortfolioHomeView({
                             className={`matrix-th-btn ${sortKey === col.key ? 'active' : ''}`}
                             onClick={() => handleToggleSort(col.key)}
                           >
-                            <span>{col.label}</span>
+                            <span>{t(col.labelKey)}</span>
                             <SortChevron active={sortKey === col.key} dir={sortDir} />
                           </button>
                         </th>
@@ -745,7 +759,7 @@ function PortfolioHomeView({
                           <div className="matrix-fund-name">{row.name}</div>
                           <div className="matrix-fund-sub tabular-nums">
                             <span>¥{mask(formatMoney(row.currentValue))}</span>
-                            {row.isEstimated && <span className="est-mini-dot">估</span>}
+                            {row.isEstimated && <span className="est-mini-dot">{t('portfolio.estBadge')}</span>}
                           </div>
                         </td>
                         <td className="col-metric tabular-nums">
@@ -794,7 +808,7 @@ function PortfolioHomeView({
               onClick={() => onOpenImport?.('manual')}
             >
               <Plus size={15} strokeWidth={2.2} />
-              <span>新增持有</span>
+              <span>{t('portfolio.action.addHolding')}</span>
             </button>
             <button
               type="button"
@@ -802,7 +816,7 @@ function PortfolioHomeView({
               onClick={() => onOpenImport?.('ocr')}
             >
               <Camera size={15} strokeWidth={2} />
-              <span>截图导入</span>
+              <span>{t('portfolio.action.importScreenshot')}</span>
             </button>
             <button
               type="button"
@@ -810,7 +824,7 @@ function PortfolioHomeView({
               onClick={() => onOpenBatchTrade?.(holdingRows, selectedAccountId, 'ocr')}
             >
               <Layers size={15} strokeWidth={2} />
-              <span>截图调仓</span>
+              <span>{t('portfolio.action.adjustScreenshot')}</span>
             </button>
           </div>
         </section>
