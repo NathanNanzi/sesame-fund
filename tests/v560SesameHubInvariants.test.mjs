@@ -190,7 +190,7 @@ test('不变量 4：对话结论一键记入今日复盘（自动去重）、日
   assert.ok(followSession?.messages?.[0]?.content.includes('复盘追问上下文'));
 });
 
-test('不变量 5：全端软件名已改为「芝麻养基」、版本号 5.6.0、新图标与暖白 Adaptive Icon 背景就位', () => {
+test('不变量 5：全端软件名已改为「芝麻养基」、版本号合法且与 Android 同源、新图标与暖白 Adaptive Icon 背景就位', () => {
   const root = process.cwd();
   const stringsXml = fs.readFileSync(path.join(root, 'android/app/src/main/res/values/strings.xml'), 'utf8');
   const capConfig = JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
@@ -202,7 +202,7 @@ test('不变量 5：全端软件名已改为「芝麻养基」、版本号 5.6.0
   assert.ok(stringsXml.includes('<string name="app_name">芝麻养基</string>'));
   assert.equal(capConfig.appName, '芝麻养基');
   assert.ok(indexHtml.includes('<title>芝麻养基</title>'));
-  assert.match(pkg.version, /^5\.6\.\d+$/);
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/, `package.json 版本号必须是合法 semver，当前 ${pkg.version}`);
   assert.ok(gradle.includes(`versionName "${pkg.version}"`));
   assert.ok(bgColorXml.includes('#F9F7F1'));
   const iconSize = fs.statSync(path.join(root, 'public/app-icon.png')).size;
