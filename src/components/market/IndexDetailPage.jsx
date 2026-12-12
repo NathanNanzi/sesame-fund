@@ -12,6 +12,7 @@ import RollingNumber from '../ui/RollingNumber';
 import ProgressiveBlur from '../ui/ProgressiveBlur';
 import CommunityDanmakuOverlay, { DanmakuToggleButton } from '../chart/CommunityDanmakuOverlay';
 import useSettingsStore from '../../store/useSettingsStore';
+import { t, useI18n } from '../../i18n';
 import {
   CORE_INDICES,
   fetchIndexDetailQuote,
@@ -22,14 +23,16 @@ import {
 } from '../../services/marketDataService';
 
 const CHART_TABS = [
-  { value: '1d', label: '分时' },
-  { value: '5d', label: '五日' },
-  { value: 'day', label: '日K' },
-  { value: 'week', label: '周K' },
-  { value: 'month', label: '月K' },
+  { value: '1d', label: t('mk.tab.intraday') },
+  { value: '5d', label: t('mk.tab.fiveday') },
+  { value: 'day', label: t('mk.tab.dailyK') },
+  { value: 'week', label: t('mk.tab.weeklyK') },
+  { value: 'month', label: t('mk.tab.monthlyK') },
 ];
 
 export default function IndexDetailPage({ index: initialIndex, onBack }) {
+  // 订阅语言变化：切换语言时本页文案即时刷新
+  useI18n();
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const motionFps = useSettingsStore((s) => s.motionFps);
   const danmakuEnabled = useSettingsStore((s) => s.danmakuEnabled);
@@ -178,9 +181,9 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
             const clr = diffPct >= 0 ? riseColor : fallColor;
             return `<div style="line-height:1.6">
               <div style="font-weight:700;margin-bottom:2px">${pt.time}</div>
-              <div>最新：<strong style="color:${clr}">${pt.price.toFixed(2)}</strong>（<span style="color:${clr}">${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%</span>）</div>
-              ${Number.isFinite(pt.avg) ? `<div>均价：<strong>${pt.avg.toFixed(2)}</strong></div>` : ''}
-              <div>成交量：<strong>${formatBigNumber(pt.volume)}</strong></div>
+              <div>${t('mk.ohlc.latest')}<strong style="color:${clr}">${pt.price.toFixed(2)}</strong>（<span style="color:${clr}">${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%</span>）</div>
+              ${Number.isFinite(pt.avg) ? `<div>${t('mk.ohlc.avg')}<strong>${pt.avg.toFixed(2)}</strong></div>` : ''}
+              <div>${t('mk.ohlc.volume')}<strong>${formatBigNumber(pt.volume)}</strong></div>
             </div>`;
           },
         },
@@ -226,7 +229,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
         ],
         series: [
           {
-            name: '最新',
+            name: t('mk.latest'),
             type: 'line',
             data: prices,
             showSymbol: false,
@@ -250,14 +253,14 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
             },
           },
           {
-            name: '均价',
+            name: t('mk.avg'),
             type: 'line',
             data: avgs,
             showSymbol: false,
             lineStyle: { color: avgColor, width: 1.25 },
           },
           {
-            name: '成交量',
+            name: t('mk.volume'),
             type: 'bar',
             xAxisIndex: 1,
             yAxisIndex: 1,
@@ -292,11 +295,11 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
           const clr = pct >= 0 ? riseColor : fallColor;
           return `<div style="line-height:1.65;min-width:136px">
             <div style="font-weight:700;margin-bottom:2px">${k.date}</div>
-            <div>开盘：<strong>${k.open.toFixed(2)}</strong></div>
-            <div>收盘：<strong style="color:${clr}">${k.close.toFixed(2)}</strong>（<span style="color:${clr}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span>）</div>
-            <div>最高：<strong style="color:${riseColor}">${k.high.toFixed(2)}</strong></div>
-            <div>最低：<strong style="color:${fallColor}">${k.low.toFixed(2)}</strong></div>
-            <div>成交量：<strong>${formatBigNumber(k.volume)}</strong></div>
+            <div>${t('mk.ohlc.open')}<strong>${k.open.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.close')}<strong style="color:${clr}">${k.close.toFixed(2)}</strong>（<span style="color:${clr}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</span>）</div>
+            <div>${t('mk.ohlc.high')}<strong style="color:${riseColor}">${k.high.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.low')}<strong style="color:${fallColor}">${k.low.toFixed(2)}</strong></div>
+            <div>${t('mk.ohlc.volume')}<strong>${formatBigNumber(k.volume)}</strong></div>
           </div>`;
         },
       },
@@ -340,7 +343,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
       ],
       series: [
         {
-          name: 'K线',
+          name: t('mk.kline'),
           type: 'candlestick',
           data: ohlc,
           itemStyle: {
@@ -351,7 +354,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
           },
         },
         {
-          name: '成交量',
+          name: t('mk.volume'),
           type: 'bar',
           xAxisIndex: 1,
           yAxisIndex: 1,
@@ -403,19 +406,19 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
     <div className="subpage-shell">
       <header className="subpage-topbar-wrap">
         <GlassSurface pill lens rim={20} className="subpage-topbar-glass">
-          <button type="button" className="subpage-back-btn" onClick={onBack} aria-label="返回">
+          <button type="button" className="subpage-back-btn" onClick={onBack} {...{ 'aria-label': t('mk.back') }}>
             <ChevronLeft size={20} strokeWidth={2.3} />
           </button>
 
           <div className="subpage-switcher">
-            <button type="button" className="switcher-arrow" onClick={() => switchIndex(-1)} aria-label="上一个指数">
+            <button type="button" className="switcher-arrow" onClick={() => switchIndex(-1)} {...{ 'aria-label': t('mk.prevIndex') }}>
               <ChevronLeft size={16} />
             </button>
             <div className="subpage-title-stack">
               <span className="subpage-title">{currentIdx.name}</span>
               <span className="subpage-code tabular-nums">{currentIdx.code}</span>
             </div>
-            <button type="button" className="switcher-arrow" onClick={() => switchIndex(1)} aria-label="下一个指数">
+            <button type="button" className="switcher-arrow" onClick={() => switchIndex(1)} {...{ 'aria-label': t('mk.nextIndex') }}>
               <ChevronRight size={16} />
             </button>
           </div>
@@ -424,7 +427,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
             type="button"
             className="subpage-back-btn"
             onClick={() => loadAll(currentIdx, chartTab)}
-            aria-label="刷新"
+            {...{ 'aria-label': t('mk.refresh') }}
           >
             <RefreshCw size={16} className={loadingChart ? 'apple-spin' : ''} />
           </button>
@@ -460,27 +463,27 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
 
             <div className="index-ohlc-grid tabular-nums">
               <div className="ohlc-cell">
-                <span>高</span>
+                <span>{t('mk.quote.high')}</span>
                 <strong className="text-rise">{quote?.high ? quote.high.toFixed(2) : '--'}</strong>
               </div>
               <div className="ohlc-cell">
-                <span>开</span>
+                <span>{t('mk.quote.open')}</span>
                 <strong>{quote?.open ? quote.open.toFixed(2) : '--'}</strong>
               </div>
               <div className="ohlc-cell">
-                <span>量</span>
+                <span>{t('mk.quote.vol')}</span>
                 <strong>{quote?.volume ? formatBigNumber(quote.volume) : '--'}</strong>
               </div>
               <div className="ohlc-cell">
-                <span>低</span>
+                <span>{t('mk.quote.low')}</span>
                 <strong className="text-fall">{quote?.low ? quote.low.toFixed(2) : '--'}</strong>
               </div>
               <div className="ohlc-cell">
-                <span>昨</span>
+                <span>{t('mk.quote.prev')}</span>
                 <strong>{quote?.preClose ? quote.preClose.toFixed(2) : '--'}</strong>
               </div>
               <div className="ohlc-cell">
-                <span>额</span>
+                <span>{t('mk.quote.amount')}</span>
                 <strong>{quote?.turnover ? formatBigNumber(quote.turnover) : '--'}</strong>
               </div>
             </div>
@@ -501,8 +504,8 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
           <div className="index-chart-meta-row">
             <span className="chart-tradedate-note tabular-nums">
               {chartTab === '1d' && intraday.tradeDate
-                ? `最近交易日分时：${intraday.tradeDate}`
-                : `${currentIdx.name}实时走势`}
+                ? t('mk.intraday.asOf', { date: intraday.tradeDate })
+                : t('mk.index.liveTrend', { name: currentIdx.name })}
             </span>
             <DanmakuToggleButton
               enabled={danmakuEnabled}
@@ -533,7 +536,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
                 onAxisLeave={() => setScrubIndex(null)}
               />
             ) : (
-              <div className="apple-empty-inline">该指数当前周期暂无走势数据</div>
+              <div className="apple-empty-inline">{t('mk.index.noTrend')}</div>
             )}
           </div>
         </section>
@@ -542,20 +545,20 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
         {currentIdx.boardCode && (
           <section className="apple-section-flat constituents-card">
             <div className="section-card-head">
-              <h2 className="section-card-title">成分股</h2>
-              <span className="section-card-note">按实时行情排行</span>
+              <h2 className="section-card-title">{t('mk.index.constituents')}</h2>
+              <span className="section-card-note">{t('mk.index.constituentsNote')}</span>
             </div>
 
             <div className="constituent-header-row">
-              <span>股票名称</span>
+              <span>{t('mk.col.stock')}</span>
               <button type="button" onClick={() => toggleStockSort('price')}>
-                最新价 <ArrowUpDown size={11} />
+                {t('mk.col.latestPrice')} <ArrowUpDown size={11} />
               </button>
               <button type="button" onClick={() => toggleStockSort('changePercent')}>
-                涨跌幅 <ArrowUpDown size={11} />
+                {t('mk.col.change')} <ArrowUpDown size={11} />
               </button>
               <button type="button" onClick={() => toggleStockSort('marketCap')}>
-                市值 <ArrowUpDown size={11} />
+                {t('mk.col.marketCap')} <ArrowUpDown size={11} />
               </button>
             </div>
 
@@ -580,7 +583,7 @@ export default function IndexDetailPage({ index: initialIndex, onBack }) {
                           : '--'}
                       </span>
                       <span className="constituent-cap">
-                        {Number.isFinite(st.marketCap) ? `${st.marketCap.toFixed(2)}亿` : '--'}
+                        {Number.isFinite(st.marketCap) ? t('mk.capYi', { value: st.marketCap.toFixed(2) }) : '--'}
                       </span>
                     </div>
                   );
