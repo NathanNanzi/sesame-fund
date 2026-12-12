@@ -17,6 +17,7 @@ import {
 import LiteChart from '../ui/LiteChart';
 import useSettingsStore from '../../store/useSettingsStore';
 import useStrategyStore from '../../store/useStrategyStore';
+import { t, useI18n } from '../../i18n';
 
 function formatSigned(val, suffix = '%') {
   const n = Number(val) || 0;
@@ -24,6 +25,8 @@ function formatSigned(val, suffix = '%') {
 }
 
 export default function QuantBacktestCard({ result, onSaved, onNotify }) {
+  // 订阅语言变化：切换语言时本卡片文案即时刷新
+  useI18n();
   const effectiveTheme = useSettingsStore((s) => s.effectiveTheme);
   const saveQuantStrategy = useStrategyStore((s) => s.saveQuantStrategy);
   const isDark = effectiveTheme === 'dark';
@@ -84,7 +87,7 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
       },
       series: [
         {
-          name: '量化策略',
+          name: t('qb.title'),
           type: 'line',
           data: strat,
           showSymbol: false,
@@ -93,7 +96,7 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
           itemStyle: { color: stratCol },
         },
         {
-          name: '买入持有',
+          name: t('qb.buyHold'),
           type: 'line',
           data: bh,
           showSymbol: false,
@@ -102,7 +105,7 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
           itemStyle: { color: bhCol },
         },
         {
-          name: '固定周定投',
+          name: t('qb.weeklyDca'),
           type: 'line',
           data: dca,
           showSymbol: false,
@@ -123,7 +126,7 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
     if (created) {
       setSaved(true);
       onSaved?.(created.id);
-      onNotify?.(`策略「${dsl.name}」已反哺至策略库，基金详情页将自动产出每日实盘信号`);
+      onNotify?.(t('qb.savedBack', { name: dsl.name }));
     }
   };
 
@@ -151,10 +154,10 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
       a.download = `${dsl.name || dsl.fundCode}-quant.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onNotify?.('已导出本地策略 JSON 文件');
+      onNotify?.(t('qb.exported'));
     } catch {
       await navigator.clipboard?.writeText(payload).catch(() => {});
-      onNotify?.('已复制量化策略 JSON 到剪贴板');
+      onNotify?.(t('qb.copied'));
     }
   };
 
@@ -166,7 +169,7 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
           <span className="advisor-report-title">{dsl.name}</span>
         </div>
         <span className="advisor-risk-badge num-tabular">
-          {dsl.fundName || dsl.fundCode} · {dateRange.tradingDays}日
+          {t('qb.meta', { name: dsl.fundName || dsl.fundCode, days: dateRange.tradingDays })}
         </span>
       </div>
 
@@ -174,17 +177,19 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
       {diffFromPrev && (
         <div className="quant-diff-strip num-tabular">
           <TrendingUp size={12} />
-          <span>较上轮调参：</span>
+          <span>{t('qb.diffTitle')}</span>
           <strong className={diffFromPrev.returnDeltaPct >= 0 ? 'text-rise' : 'text-fall'}>
-            收益 {formatSigned(diffFromPrev.returnDeltaPct)}
+            {t('qb.diffReturn', { value: formatSigned(diffFromPrev.returnDeltaPct) })}
           </strong>
           <span>·</span>
           <strong className={diffFromPrev.drawdownDeltaPct >= 0 ? 'text-rise' : 'text-fall'}>
-            回撤 {diffFromPrev.drawdownDeltaPct >= 0 ? '收窄' : '扩大'}{' '}
-            {Math.abs(diffFromPrev.drawdownDeltaPct).toFixed(2)}%
+            {t('qb.diffDrawdown', {
+              direction: diffFromPrev.drawdownDeltaPct >= 0 ? t('qb.narrow') : t('qb.widen'),
+              value: Math.abs(diffFromPrev.drawdownDeltaPct).toFixed(2),
+            })}
           </strong>
           <span>·</span>
-          <span>夏普 {formatSigned(diffFromPrev.sharpeDelta, '')}</span>
+          <span>{t('qb.diffSharpe', { value: formatSigned(diffFromPrev.sharpeDelta, '') })}</span>
         </div>
       )}
 
@@ -192,15 +197,15 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
       <div className="quant-legend-row num-tabular">
         <span className="quant-legend-item">
           <i className={`quant-dot ${m.totalReturnPct >= 0 ? 'is-rise' : 'is-fall'}`} />
-          <span>策略 {formatSigned(m.totalReturnPct)}</span>
+          <span>{t('qb.legendStrategy', { value: formatSigned(m.totalReturnPct) })}</span>
         </span>
         <span className="quant-legend-item">
           <i className="quant-dot is-bench" />
-          <span>买入持有 {formatSigned(bm.buyHold.totalReturnPct)}</span>
+          <span>{t('qb.legendBuyHold', { value: formatSigned(bm.buyHold.totalReturnPct) })}</span>
         </span>
         <span className="quant-legend-item">
           <i className="quant-dot is-dca" />
-          <span>周定投 {formatSigned(bm.weeklyDca.totalReturnPct)}</span>
+          <span>{t('qb.legendDca', { value: formatSigned(bm.weeklyDca.totalReturnPct) })}</span>
         </span>
       </div>
 
@@ -218,36 +223,36 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
       {/* 核心量化指标网格 */}
       <div className="quant-kpi-grid num-tabular">
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">年化收益</span>
+          <span className="advisor-kpi-k">{t('qb.kpi.annual')}</span>
           <strong className={`advisor-kpi-v ${m.annualizedReturnPct >= 0 ? 'text-rise' : 'text-fall'}`}>
             {formatSigned(m.annualizedReturnPct)}
           </strong>
         </div>
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">最大回撤</span>
+          <span className="advisor-kpi-k">{t('qb.kpi.drawdown')}</span>
           <strong className="advisor-kpi-v text-fall">{m.maxDrawdownPct.toFixed(2)}%</strong>
         </div>
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">夏普 / 胜率</span>
+          <span className="advisor-kpi-k">{t('qb.kpi.sharpe')}</span>
           <strong className="advisor-kpi-v">
             {m.sharpeRatio.toFixed(2)} / {m.winRatePct}%
           </strong>
         </div>
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">超额 vs 持有</span>
+          <span className="advisor-kpi-k">{t('qb.kpi.excess')}</span>
           <strong className={`advisor-kpi-v ${m.excessVsBuyHoldPct >= 0 ? 'text-rise' : 'text-fall'}`}>
             {formatSigned(m.excessVsBuyHoldPct)}
           </strong>
         </div>
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">交易 / 费耗</span>
+          <span className="advisor-kpi-k">{t('qb.kpi.trades')}</span>
           <strong className="advisor-kpi-v">
-            {m.tradeCount}笔 · ¥{Math.round(m.totalFees)}
+            {t('qb.tradesValue', { count: m.tradeCount, fees: Math.round(m.totalFees) })}
           </strong>
         </div>
         <div className="advisor-kpi">
-          <span className="advisor-kpi-k">7天红线拦截</span>
-          <strong className="advisor-kpi-v">{m.sevenDayBlockedCount} 次</strong>
+          <span className="advisor-kpi-k">{t('qb.kpi.sevenDay')}</span>
+          <strong className="advisor-kpi-v">{t('qb.sevenDayValue', { count: m.sevenDayBlockedCount })}</strong>
         </div>
       </div>
 
@@ -256,22 +261,22 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
         <div className="quant-split-box num-tabular">
           <div className="quant-split-head">
             <ShieldCheck size={12} />
-            <span>T+1 零前视偏差 · 样本内外盲测切分</span>
+            <span>{t('qb.splitNote')}</span>
           </div>
           <div className="quant-split-rows">
             <div className="quant-split-row">
-              <span>前70%样本内</span>
+              <span>{t('qb.inSample')}</span>
               <span className={split.inSample.totalReturnPct >= 0 ? 'text-rise' : 'text-fall'}>
-                收益 {formatSigned(split.inSample.totalReturnPct)}
+                {t('qb.return', { value: formatSigned(split.inSample.totalReturnPct) })}
               </span>
-              <span>回撤 {split.inSample.maxDrawdownPct.toFixed(1)}%</span>
+              <span>{t('qb.drawdown', { value: split.inSample.maxDrawdownPct.toFixed(1) })}</span>
             </div>
             <div className="quant-split-row">
-              <span>后30%样本外</span>
+              <span>{t('qb.outSample')}</span>
               <span className={split.outSample.totalReturnPct >= 0 ? 'text-rise' : 'text-fall'}>
-                收益 {formatSigned(split.outSample.totalReturnPct)}
+                {t('qb.return', { value: formatSigned(split.outSample.totalReturnPct) })}
               </span>
-              <span>回撤 {split.outSample.maxDrawdownPct.toFixed(1)}%</span>
+              <span>{t('qb.drawdown', { value: split.outSample.maxDrawdownPct.toFixed(1) })}</span>
             </div>
           </div>
         </div>
@@ -286,17 +291,17 @@ export default function QuantBacktestCard({ result, onSaved, onNotify }) {
           onClick={handleSaveToLibrary}
         >
           {saved ? <CheckCircle2 size={14} /> : <Sparkles size={14} />}
-          <span>{saved ? '已反哺策略库 · 实盘生效' : '一键启用并反哺策略库'}</span>
+          <span>{saved ? t('qb.saved') : t('qb.saveAndEnable')}</span>
         </button>
 
         <button
           type="button"
           className="quant-export-btn spring-press"
           onClick={handleExportLocal}
-          aria-label="导出本地策略文件"
+          {...{ 'aria-label': t('qb.exportFile') }}
         >
           <Download size={14} />
-          <span>导出</span>
+          <span>{t('qb.export')}</span>
         </button>
       </div>
     </div>

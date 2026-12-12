@@ -4,10 +4,7 @@
   "counts": {
     "src/App.jsx": 8,
     "src/components/advisor/AdvisorView.jsx": 177,
-    "src/components/advisor/ProactiveFrequencyControl.jsx": 29,
-    "src/components/advisor/QuantBacktestCard.jsx": 35,
     "src/components/advisor/SesameHubModal.jsx": 160,
-    "src/components/advisor/StrategyLibraryPanel.jsx": 32,
     "src/components/calendar/ProfitCalendarView.jsx": 58,
     "src/components/chart/CommunityDanmakuOverlay.jsx": 8,
     "src/components/chart/FundChart.jsx": 31,
