@@ -158,11 +158,13 @@ locale.zh-CN                  语言名
 | `src/components/layout/BottomNav.jsx` | 底栏五项导航 + 无障碍标签（首个样板） |
 | `src/components/settings/DisplayPrefsPanel.jsx` | 设置 · 行情与显示偏好（含语言切换入口） |
 | `src/components/market/MarketView.jsx` | 行情页（指数分页、涨跌分布、行业/概念板块） |
+| `src/components/portfolio/PortfolioHomeView.jsx` | 持仓主屏（账户切换、资产卡、待复核定时单、空状态、多周期表） |
+| `src/components/portfolio/TransactionHistory.jsx` | 交易记录时间线 |
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/components/portfolio/*`（持仓域，用户停留最久）
+2. `src/components/portfolio/ProfitAnalysisPage.jsx`（114 处）、`ImportPositionModal.jsx`（71 处）等持仓域剩余文件
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
