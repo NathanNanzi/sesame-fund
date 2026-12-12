@@ -160,11 +160,12 @@ locale.zh-CN                  语言名
 | `src/components/market/MarketView.jsx` | 行情页（指数分页、涨跌分布、行业/概念板块） |
 | `src/components/portfolio/PortfolioHomeView.jsx` | 持仓主屏（账户切换、资产卡、待复核定时单、空状态、多周期表） |
 | `src/components/portfolio/TransactionHistory.jsx` | 交易记录时间线 |
+| `src/components/portfolio/ProfitAnalysisPage.jsx` | 盈亏分析（走势/分位/日历/榜单/持仓分布/重仓股穿透） |
 
 ### 待迁移（按价值排序）
 
 1. `src/components/settings/SettingsPage.jsx`（约 147 处，设置主页面）
-2. `src/components/portfolio/ProfitAnalysisPage.jsx`（114 处）、`ImportPositionModal.jsx`（71 处）等持仓域剩余文件
+2. `src/components/portfolio/` 剩余弹窗：`ImportPositionModal`(71)、`ModifyPositionModal`(52)、`BatchTradeModal`(44)、`AccountManageSheet`(43)、`DCAConfigModal`(40)、`PortfolioPanel`(40)、`TradeModal`(33)、`HistoricalPnlModal`(31)
 3. `src/components/advisor/*`（芝麻对话域，体量最大）
 4. `src/components/detail/*`、`src/components/market/IndexDetailPage.jsx` 等详情页
 
@@ -189,3 +190,4 @@ locale.zh-CN                  语言名
 - **把整句拆成多个 key**：中文能拼，英文语序会崩。一句一个 key。
 - **翻译时改了占位符名字**：`{count}` 改成了 `{num}`，运行时直接露出花括号。
 - **日期/数字直接拼字符串**：`${m}月${d}日` 这种写死格式在英文下没法看。用 `Intl.DateTimeFormat(locale, ...)`，参考 `Header.jsx` 的 `formatMarketDate`。
+- **把月份/星期写成中文字面量数组**：`['1月','2月',…]`、`['一','二',…]` 这类必须换成 `Intl`（月份）或词典 key（星期），参考 `ProfitAnalysisPage.jsx` 的 `monthShortLabel` / `WEEKDAY_KEYS`。
