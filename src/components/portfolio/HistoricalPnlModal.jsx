@@ -10,11 +10,12 @@ import { ImagePlus, Plus, Trash2, CalendarDays } from 'lucide-react';
 import SegmentedControl from '../ui/SegmentedControl';
 import useAccountStore from '../../store/useAccountStore';
 import useTradeStore from '../../store/useTradeStore';
+import { t, useI18n } from '../../i18n';
 
 const GRANULARITY_OPTIONS = [
-  { value: 'month', label: '按月补录' },
-  { value: 'year', label: '按年补录' },
-  { value: 'day', label: '按日补录' },
+  { value: 'month', labelKey: 'hp.tab.month' },
+  { value: 'year', labelKey: 'hp.tab.year' },
+  { value: 'day', labelKey: 'hp.tab.day' },
 ];
 
 function defaultPeriodFor(granularity) {
@@ -37,6 +38,8 @@ export default function HistoricalPnlModal({
   onAskAdvisorImage,
   onNotify,
 }) {
+  // 订阅语言变化
+  useI18n();
   const accounts = useAccountStore((s) => s.accounts);
   const historicalPnl = useTradeStore((s) => s.historicalPnl);
   const upsertHistoricalPnl = useTradeStore((s) => s.upsertHistoricalPnl);
@@ -72,7 +75,7 @@ export default function HistoricalPnlModal({
     e.preventDefault();
     const amt = parseFloat(amountInput);
     if (!periodKey.trim() || !Number.isFinite(amt)) {
-      onNotify?.('请填写有效的周期与盈亏金额（正数盈利、负数亏损）');
+      onNotify?.(t('hp.invalidAmount'));
       return;
     }
     const saved = upsertHistoricalPnl(
@@ -82,7 +85,7 @@ export default function HistoricalPnlModal({
           granularity,
           periodKey: periodKey.trim(),
           amount: amt,
-          note: noteInput.trim() || '历史收益补录',
+          note: noteInput.trim() || t('hp.title'),
         },
       ],
       accountId,
@@ -91,9 +94,14 @@ export default function HistoricalPnlModal({
     if (saved.length > 0) {
       setAmountInput('');
       setNoteInput('');
-      onNotify?.(`已补录 ${saved[0].periodKey} 历史收益 ${amt >= 0 ? '+' : ''}¥${amt.toFixed(2)}`);
+      onNotify?.(
+        t('hp.saved', {
+          period: saved[0].periodKey,
+          amount: `${amt >= 0 ? '+' : ''}¥${amt.toFixed(2)}`,
+        })
+      );
     } else {
-      onNotify?.('周期格式无效（月：2026-11，年：2025，日：2026-11-18）');
+      onNotify?.(t('hp.invalidPeriod'));
     }
   };
 
@@ -103,7 +111,7 @@ export default function HistoricalPnlModal({
       onOpenChange={(next) => {
         if (!next) onClose?.();
       }}
-      title="补全历史日 / 月 / 年收益"
+      {...{ title: t('hp.subtitle') }}
       closeButton
       snapPoints={[0.88]}
       fadeFromIndex={0}
@@ -118,7 +126,7 @@ export default function HistoricalPnlModal({
             onClick={() => {
               onClose?.();
               onAskAdvisorImage(
-                `我想把「${accountMap.get(accountId)?.name || '支付宝'}」导入前的历史日/月/年收益补全进收益日历，马上发截图给你，请先识别表格并向我确认后再写入。`
+                t('hp.askAdvisorPrompt', { name: accountMap.get(accountId)?.name || t('pa.alipay') })
               );
             }}
           >
@@ -126,8 +134,8 @@ export default function HistoricalPnlModal({
               <ImagePlus size={18} strokeWidth={2.2} />
             </div>
             <div className="hpnl-ai-banner-copy">
-              <strong>懒得手动填？发张收益截图给芝麻</strong>
-              <span>自动识别支付宝/天天基金月收益、年收益或收益日历，确认后一键入账</span>
+              <strong>{t('hp.screenshotTitle')}</strong>
+              <span>{t('hp.screenshotDesc')}</span>
             </div>
           </button>
         )}
@@ -142,8 +150,8 @@ export default function HistoricalPnlModal({
               onClick={() => setAccountId(acc.id)}
             >
               <span>{acc.name}</span>
-              {acc.role === 'real' && <span className="acc-role-mini is-real">实</span>}
-              {acc.role === 'sim' && <span className="acc-role-mini is-sim">模</span>}
+              {acc.role === 'real' && <span className="acc-role-mini is-real">{t('portfolio.account.roleReal')}</span>}
+              {acc.role === 'sim' && <span className="acc-role-mini is-sim">{t('portfolio.account.roleSim')}</span>}
             </button>
           ))}
         </div>
@@ -161,7 +169,11 @@ export default function HistoricalPnlModal({
         <form className="modpos-group-card" onSubmit={handleSave}>
           <label className="modpos-row">
             <span className="modpos-row-label">
-              {granularity === 'year' ? '补录年份' : granularity === 'month' ? '补录月份' : '补录日期'}
+              {granularity === 'year'
+                ? t('hp.field.year')
+                : granularity === 'month'
+                  ? t('hp.field.month')
+                  : t('hp.field.day')}
             </span>
             <div className="modpos-row-field">
               <input
@@ -169,13 +181,20 @@ export default function HistoricalPnlModal({
                 className="modpos-input num-tabular"
                 value={periodKey}
                 onChange={(e) => setPeriodKey(e.target.value)}
-                placeholder={granularity === 'year' ? '如 2025' : granularity === 'month' ? '2026-11' : '2026-11-18'}
+                {...{
+                  placeholder:
+                    granularity === 'year'
+                      ? t('hp.placeholder.year')
+                      : granularity === 'month'
+                        ? '2026-11'
+                        : '2026-11-18',
+                }}
               />
             </div>
           </label>
 
           <label className="modpos-row">
-            <span className="modpos-row-label">盈亏金额</span>
+            <span className="modpos-row-label">{t('hp.field.amount')}</span>
             <div className="modpos-row-field">
               <span className="modpos-unit">¥</span>
               <input
@@ -185,20 +204,20 @@ export default function HistoricalPnlModal({
                 className="modpos-input num-tabular"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                placeholder="正数盈利，负数亏损"
+                {...{ placeholder: t('hp.placeholder.amount') }}
               />
             </div>
           </label>
 
           <label className="modpos-row">
-            <span className="modpos-row-label">备注来源</span>
+            <span className="modpos-row-label">{t('hp.field.note')}</span>
             <div className="modpos-row-field">
               <input
                 type="text"
                 className="modpos-input"
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
-                placeholder="选填（如 支付宝月度账单）"
+                {...{ placeholder: t('hp.placeholder.note') }}
                 maxLength={40}
               />
             </div>
@@ -207,7 +226,7 @@ export default function HistoricalPnlModal({
           <div className="hpnl-submit-wrap">
             <button type="submit" className="modpos-save-btn spring-press">
               <Plus size={15} strokeWidth={2.4} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
-              保存并同步到收益日历
+              {t('hp.save')}
             </button>
           </div>
         </form>
@@ -217,20 +236,24 @@ export default function HistoricalPnlModal({
           <div className="hpnl-list-head">
             <span>
               <CalendarDays size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
-              {accountMap.get(accountId)?.name || '支付宝'} 已补录 ({scopedRecords.length})
+              {t('hp.backfilledCount', { name: accountMap.get(accountId)?.name || t('pa.alipay'), count: scopedRecords.length })}
             </span>
-            <span>自动融入日历与盈亏分析</span>
+            <span>{t('hp.footnote')}</span>
           </div>
 
           {scopedRecords.length === 0 ? (
-            <div className="apple-empty-inline">暂未补录历史收益，填一条或发截图给芝麻即可开始</div>
+            <div className="apple-empty-inline">{t('hp.empty')}</div>
           ) : (
             <div className="hpnl-records-list">
               {scopedRecords.map((rec) => (
                 <div key={rec.id} className="hpnl-record-row">
                   <div className="hpnl-record-left">
                     <span className="hpnl-gran-tag">
-                      {rec.granularity === 'year' ? '年' : rec.granularity === 'month' ? '月' : '日'}
+                      {rec.granularity === 'year'
+                        ? t('hp.unit.year')
+                        : rec.granularity === 'month'
+                          ? t('hp.unit.month')
+                          : t('hp.unit.day')}
                     </span>
                     <div>
                       <div className="hpnl-record-key num-tabular">{rec.periodKey}</div>
@@ -246,9 +269,9 @@ export default function HistoricalPnlModal({
                       className="hpnl-del-btn"
                       onClick={() => {
                         removeHistoricalPnl({ id: rec.id });
-                        onNotify?.(`已移除 ${rec.periodKey} 历史补录`);
+                        onNotify?.(t('hp.removed', { period: rec.periodKey }));
                       }}
-                      aria-label={`删除 ${rec.periodKey}`}
+                      aria-label={t('hp.deleteAria', { period: rec.periodKey })}
                     >
                       <Trash2 size={13} />
                     </button>
