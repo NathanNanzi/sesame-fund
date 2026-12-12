@@ -23,6 +23,17 @@ const DICTS = {
   'en-US': enUS,
 };
 
+/** 周一为起点的星期 key（中文「一二三…日」、英文「Mon…Sun」由词典给出） */
+export const WEEKDAY_KEYS = [
+  'pa.wd.mon',
+  'pa.wd.tue',
+  'pa.wd.wed',
+  'pa.wd.thu',
+  'pa.wd.fri',
+  'pa.wd.sat',
+  'pa.wd.sun',
+];
+
 const listeners = new Set();
 let currentLocale = null;
 
