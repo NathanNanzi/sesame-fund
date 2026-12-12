@@ -5,6 +5,7 @@
 import { computeHoldingRow, summarizePortfolio } from './portfolioMetrics.js';
 import { calcAvgHoldingDays } from './tradeEngine.js';
 
+export const RISK_TAG_HIGH = '偏高集中';
 export function classifyAssetBucket(fund) {
   const txt = `${fund?.type || ''} ${fund?.name || ''}`;
   if (/债|短债|纯债|利率债|信用债|政金债|存单|货币/.test(txt)) return '固收债基';
@@ -182,7 +183,7 @@ export function computePortfolioSummaryData({
       hhi,
       riskTag:
         top1WeightPct >= 35 || hhi >= 2800
-          ? '偏高集中'
+          ? RISK_TAG_HIGH
           : top1WeightPct >= 22
             ? '适度集中'
             : '相对均衡',
