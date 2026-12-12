@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>芝麻养基 · 1:1 社媒封面</title>
+    <link rel="stylesheet" href="./promo.css" />
+    <style>
+      .canvas {
+        --w: 2048px;
+        --h: 2048px;
+      }
+      .col {
+        position: absolute;
+        left: 148px;
+        top: 146px;
+        width: 1060px;
+      }
+      .col h1 {
+        font-size: 164px;
+        margin: 60px 0 46px;
+      }
+      .col .sub {
+        font-size: 36px;
+        width: 950px;
+      }
+      .col .chips {
+        margin-top: 62px;
+        width: 980px;
+      }
+      .col .chip {
+        font-size: 25px;
+        padding: 13px 24px;
+      }
+      .device {
+        --pw: 880px;
+        position: absolute;
+        right: -58px;
+        top: 452px;
+        transform: rotate(-6deg);
+      }
+      .note {
+        margin-top: 54px;
+        display: inline-flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px 30px;
+        border-radius: 26px;
+        border: 1px dashed rgba(120, 96, 60, 0.34);
+        background: rgba(255, 255, 255, 0.5);
+        font-size: 27px;
+        color: var(--ink-2);
+      }
+      .note b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .steps {
+        margin-top: 78px;
+        display: flex;
+        gap: 18px;
+        width: 1000px;
+      }
+      .step {
+        flex: 1;
+        padding: 26px 24px 28px;
+        border-radius: 28px;
+        background: rgba(255, 255, 255, 0.62);
+        border: 1px solid rgba(120, 96, 60, 0.12);
+      }
+      .step .n {
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        background: var(--ink);
+        color: #fdf8f0;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0;
+      }
+      .step .h {
+        margin-top: 20px;
+        font-size: 27px;
+        font-weight: 600;
+      }
+      .step .p {
+        margin-top: 8px;
+        font-size: 22px;
+        line-height: 1.5;
+        color: var(--ink-3);
+      }
+      .arc {
+        width: 1240px;
+        height: 1240px;
+        right: -470px;
+        top: -470px;
+        border-width: 46px;
+        opacity: 0.14;
+      }
+      .ring {
+        width: 700px;
+        height: 700px;
+        right: 520px;
+        bottom: -330px;
+      }
+      .blob {
+        width: 500px;
+        height: 500px;
+        left: -200px;
+        bottom: -190px;
+        opacity: 0.5;
+      }
+      .foot {
+        left: 150px;
+        bottom: 120px;
+        width: 800px;
+        font-size: 29px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="canvas">
+      <div class="grain"></div>
+      <div class="arc"></div>
+      <div class="ring"></div>
+      <div class="blob"></div>
+
+      <div class="col">
+        <div class="brand" style="--brand-i: 128px; --brand-t: 60px">
+          <img src="../../public/app-icon-1024.png" alt="" />
+          <div>
+            <div class="name">芝麻养基</div>
+            <div class="en">SesameFund</div>
+          </div>
+        </div>
+
+        <h1>基金记账，<br />只存在你本机</h1>
+
+        <div class="sub">
+          本地优先的公募基金账本：全部持仓记录与大模型 API Key 只存在本机，无云端账号、无服务端数据收集。
+        </div>
+
+        <div class="chips">
+          <div class="chip solid">多账户账本</div>
+          <div class="chip">收益日历 · 日 / 月 / 年</div>
+          <div class="chip">截图 AI 建账</div>
+          <div class="chip">T+1 与 15:00 核算</div>
+        </div>
+
+        <div class="note"><b>无账号登录</b>｜换机用本地备份文件迁移，不走任何服务器</div>
+
+        <div class="steps">
+          <div class="step">
+            <div class="n">1</div>
+            <div class="h">截图建账</div>
+            <div class="p">截图识图，自带密钥</div>
+          </div>
+          <div class="step">
+            <div class="n">2</div>
+            <div class="h">自动核算</div>
+            <div class="p">场外 T+1 与 15:00</div>
+          </div>
+          <div class="step">
+            <div class="n">3</div>
+            <div class="h">日历复盘</div>
+            <div class="p">日 / 月 / 年与穿透</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="device">
+        <div class="phone">
+          <div class="btn vol"></div>
+          <div class="btn vol2"></div>
+          <div class="btn power"></div>
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="icons">
+                <svg viewBox="0 0 90 22" fill="none">
+                  <rect x="0" y="12" width="3.4" height="6" rx="1" fill="#111" />
+                  <rect x="6" y="9" width="3.4" height="9" rx="1" fill="#111" />
+                  <rect x="12" y="6" width="3.4" height="12" rx="1" fill="#111" />
+                  <rect x="18" y="3" width="3.4" height="15" rx="1" fill="#111" />
+                  <path d="M40 8.6a13 13 0 0 1 15 0" stroke="#111" stroke-width="2.4" stroke-linecap="round" />
+                  <path d="M43.6 13a7.6 7.6 0 0 1 7.8 0" stroke="#111" stroke-width="2.4" stroke-linecap="round" />
+                  <circle cx="47.4" cy="17.2" r="1.8" fill="#111" />
+                  <rect x="62.5" y="5" width="22" height="12" rx="3.6" stroke="#111" stroke-width="1.7" />
+                  <rect x="64.6" y="7" width="15" height="8" rx="2" fill="#111" />
+                  <path d="M86.4 9.2v3.8" stroke="#111" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </span>
+            </div>
+            <img src="./screens/ledger-home.png" alt="" />
+          </div>
+          <div class="gloss"></div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Web · Android · iOS</span>
+        <span>MIT 开源</span>
+      </div>
+    </div>
+  </body>
+</html>

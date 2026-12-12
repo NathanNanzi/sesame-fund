@@ -1,0 +1,337 @@
+/* 芝麻养基 · 宣传图共用样式（代码出图，Playwright 截图） */
+:root {
+  --cream: #fbf6ee;
+  --ink: #14141a;
+  --ink-2: #4c4a55;
+  --ink-3: #8b8577;
+  --gold: #c6a24a;
+  --coral: #e8402f;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.canvas {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 82% 6%, #fffdf8 0%, rgba(255, 253, 248, 0) 62%),
+    radial-gradient(90% 80% at 8% 96%, #f6ecdb 0%, rgba(246, 236, 219, 0) 60%),
+    linear-gradient(168deg, #fdf8f0 0%, #f8f0e2 58%, #f3e8d6 100%);
+}
+
+/* 极淡纸纹网格 */
+.grain {
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(120, 96, 60, 0.035) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(120, 96, 60, 0.03) 0 1px, transparent 1px 4px);
+  pointer-events: none;
+}
+
+/* ── 品牌 ── */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.brand img {
+  width: var(--brand-i, 120px);
+  height: var(--brand-i, 120px);
+  border-radius: 26%;
+  box-shadow: 0 18px 36px -14px rgba(90, 66, 32, 0.42);
+}
+
+.brand .name {
+  font-size: var(--brand-t, 62px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.brand .en {
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: 8px;
+}
+
+/* ── 文字 ── */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+.eyebrow::before {
+  content: '';
+  width: 46px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--coral);
+}
+
+h1 {
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.018em;
+}
+
+.sub {
+  color: var(--ink-2);
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 26px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(120, 96, 60, 0.16);
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink-2);
+  box-shadow: 0 10px 24px -18px rgba(90, 66, 32, 0.5);
+}
+
+.chip.solid {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fdf8f0;
+}
+
+/* ── 手机外壳（CSS 绘制，尺寸随 --pw 等比缩放） ── */
+.phone {
+  position: relative;
+  width: var(--pw);
+  padding: calc(var(--pw) * 0.034);
+  border-radius: calc(var(--pw) * 0.156);
+  background: linear-gradient(152deg, #4d4d55 0%, #2a2a31 24%, #131318 60%, #06060a 100%);
+  box-shadow:
+    0 90px 150px -50px rgba(38, 26, 12, 0.52),
+    0 26px 54px -26px rgba(38, 26, 12, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    inset 0 -3px 4px rgba(255, 255, 255, 0.1);
+}
+
+.phone .screen {
+  position: relative;
+  border-radius: calc(var(--pw) * 0.124);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+.phone .statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--pw) * 0.128);
+  padding: 0 calc(var(--pw) * 0.072) 0 calc(var(--pw) * 0.082);
+  background: #fff;
+  font-size: calc(var(--pw) * 0.041);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #111;
+}
+
+.phone .statusbar .icons {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pw) * 0.016);
+}
+
+.phone .statusbar svg {
+  height: calc(var(--pw) * 0.032);
+  width: auto;
+  display: block;
+}
+
+.phone .screen img {
+  display: block;
+  width: 100%;
+}
+
+.phone .island {
+  position: absolute;
+  top: calc(var(--pw) * 0.022);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(var(--pw) * 0.262);
+  height: calc(var(--pw) * 0.068);
+  border-radius: 999px;
+  background: #07070a;
+  z-index: 4;
+}
+
+.phone .btn {
+  position: absolute;
+  background: linear-gradient(180deg, #43434c, #17171c);
+  border-radius: calc(var(--pw) * 0.008);
+}
+
+.phone .btn.power {
+  right: calc(var(--pw) * -0.008);
+  top: calc(var(--pw) * 0.36);
+  width: calc(var(--pw) * 0.011);
+  height: calc(var(--pw) * 0.15);
+}
+
+.phone .btn.vol {
+  left: calc(var(--pw) * -0.008);
+  top: calc(var(--pw) * 0.29);
+  width: calc(var(--pw) * 0.011);
+  height: calc(var(--pw) * 0.095);
+}
+
+.phone .btn.vol2 {
+  left: calc(var(--pw) * -0.008);
+  top: calc(var(--pw) * 0.4);
+  width: calc(var(--pw) * 0.011);
+  height: calc(var(--pw) * 0.095);
+}
+
+.phone .gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--pw) * 0.156);
+  background: linear-gradient(124deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 32%);
+  pointer-events: none;
+}
+
+/* ── 装饰 ── */
+.arc {
+  position: absolute;
+  border-radius: 50%;
+  border: 34px solid var(--coral);
+  opacity: 0.92;
+}
+
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid rgba(198, 162, 74, 0.55);
+}
+
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff6e6, #f0e0c4 62%, #e6d2ae 100%);
+  box-shadow: inset -20px -26px 60px rgba(160, 128, 76, 0.22);
+}
+
+/* ── 悬浮功能卡 ── */
+.card {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 28px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(120, 96, 60, 0.13);
+  box-shadow: 0 34px 64px -30px rgba(60, 42, 18, 0.42);
+  backdrop-filter: blur(14px);
+}
+
+.card .ico {
+  width: 62px;
+  height: 62px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: rgba(232, 64, 47, 0.1);
+  color: var(--coral);
+  flex: none;
+}
+
+.card .t {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.card .d {
+  font-size: 24px;
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+
+/* ── 要点行 ── */
+.point {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.point .dot {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 20, 26, 0.06);
+  color: var(--ink);
+  flex: none;
+  margin-top: 4px;
+}
+
+.point .txt {
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.point .txt em {
+  font-style: normal;
+  color: var(--coral);
+  font-weight: 600;
+}
+
+.foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 26px;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
